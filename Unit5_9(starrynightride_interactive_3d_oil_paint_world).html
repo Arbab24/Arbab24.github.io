@@ -1,0 +1,2544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>StarryNightRide — Real-Time 3D Oil-Paint WebGL2</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap');
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #060b19;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #eef3ff;
+  }
+
+  #glcanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  #glcanvas:active {
+    cursor: grabbing;
+  }
+
+  /* Glassmorphic HUD */
+  .hud-top {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    pointer-events: none;
+    z-index: 20;
+    flex-wrap: wrap;
+  }
+
+  .title-card {
+    background: rgba(10, 18, 38, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(244, 196, 78, 0.28);
+    border-radius: 14px;
+    padding: 10px 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+  }
+
+  .title-card h1 {
+    font-family: 'Cinzel', Georgia, serif;
+    font-size: clamp(1rem, 2.2vw, 1.35rem);
+    letter-spacing: 0.05em;
+    color: #f9cf67;
+    text-shadow: 0 2px 10px rgba(249, 207, 103, 0.35);
+    line-height: 1.15;
+  }
+
+  .stats-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 0.72rem;
+    color: #b7c9ec;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    background: rgba(25, 42, 82, 0.55);
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid rgba(130, 165, 235, 0.18);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .controls-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: auto;
+    justify-content: flex-end;
+  }
+
+  .btn {
+    background: rgba(11, 20, 44, 0.68);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(145, 178, 242, 0.25);
+    color: #dbe7ff;
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 8px 13px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn:hover {
+    background: rgba(24, 42, 84, 0.85);
+    border-color: rgba(249, 207, 103, 0.5);
+    transform: translateY(-1px);
+  }
+
+  .btn.active {
+    background: linear-gradient(135deg, rgba(235, 168, 46, 0.32), rgba(45, 86, 175, 0.45));
+    border-color: #f9cf67;
+    color: #fff3d1;
+    box-shadow: 0 0 18px rgba(249, 207, 103, 0.25);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #6785bd;
+  }
+  .btn.active .dot {
+    background: #ffcf56;
+    box-shadow: 0 0 8px #ffcf56;
+  }
+
+  .hint-bar {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(9, 16, 34, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(145, 178, 242, 0.2);
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 0.74rem;
+    color: #c6d6f5;
+    pointer-events: none;
+    z-index: 15;
+    white-space: nowrap;
+    max-width: 94vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Mobile Virtual Joystick & Jump Button */
+  #joystick-zone {
+    position: fixed;
+    bottom: 24px;
+    left: 24px;
+    width: 116px;
+    height: 116px;
+    border-radius: 50%;
+    background: rgba(14, 25, 52, 0.45);
+    border: 2px solid rgba(249, 207, 103, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 25;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+  }
+
+  #joystick-knob {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffe18c, #d98a26);
+    box-shadow: 0 4px 14px rgba(249, 190, 70, 0.5);
+    transform: translate(0px, 0px);
+    pointer-events: none;
+  }
+
+  #jump-btn {
+    position: fixed;
+    bottom: 32px;
+    right: 26px;
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(249, 207, 103, 0.35), rgba(18, 34, 72, 0.72));
+    border: 2px solid rgba(249, 207, 103, 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #ffe8a3;
+    font-weight: 600;
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 25;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.45);
+  }
+  #jump-btn:active {
+    transform: scale(0.93);
+    background: rgba(249, 207, 103, 0.5);
+  }
+
+  @media (pointer: coarse), (max-width: 820px) {
+    #joystick-zone, #jump-btn {
+      display: flex;
+    }
+    .hint-bar {
+      display: none;
+    }
+  }
+
+  /* Loading Overlay */
+  #loader {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #11224d 0%, #050914 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    transition: opacity 0.5s ease;
+  }
+  #loader.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .swirl-ring {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 4px solid rgba(249, 207, 103, 0.18);
+    border-top-color: #f9cf67;
+    border-right-color: #4f86f7;
+    animation: spin 1s linear infinite;
+    margin-bottom: 14px;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  #loader-text {
+    font-family: 'Cinzel', serif;
+    color: #f9cf67;
+    font-size: 1.05rem;
+    letter-spacing: 0.06em;
+  }
+  #loader-sub {
+    color: #9ab3e0;
+    font-size: 0.78rem;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="swirl-ring"></div>
+  <div id="loader-text">Mixing Impasto Pigments…</div>
+  <div id="loader-sub">Generating 1,000,000+ 3D oil-paint brush strokes</div>
+</div>
+
+<canvas id="glcanvas"></canvas>
+
+<div class="hud-top">
+  <div class="title-card">
+    <h1>StarryNightRide</h1>
+    <div class="stats-row">
+      <span class="stat-pill" id="stat-strokes">Strokes: --</span>
+      <span class="stat-pill" id="stat-fps">FPS: --</span>
+      <span class="stat-pill" id="stat-res">Scale: 100%</span>
+      <span class="stat-pill" id="stat-phys">Physics: Init</span>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <button class="btn active" id="btn-auto" title="Toggle Autopilot path following & automatic jumping">
+      <span class="dot"></span>Autopilot
+    </button>
+    <button class="btn" id="btn-tour" title="Toggle Panoramic Fly-Through Camera Tour">
+      <span class="dot"></span>Camera Tour
+    </button>
+    <button class="btn" id="btn-density" title="Switch Brush Stroke Budget">
+      Density: Ultra
+    </button>
+  </div>
+</div>
+
+<div class="hint-bar" id="hint-bar">
+  WASD / Arrows: Steer & Pace &bull; Shift: Gallop &bull; Space: Jump &bull; Mouse Drag: Orbit &bull; Scroll: Zoom
+</div>
+
+<div id="joystick-zone">
+  <div id="joystick-knob"></div>
+</div>
+<button id="jump-btn">JUMP</button>
+
+<script type="module">
+/**
+ * StarryNightRide — Single-File Pure Instanced Oil-Paint WebGL2 Engine
+ *
+ * Architecture:
+ * 1. Mountain Silhouette Pass: Renders dark solid mountain silhouettes behind the 3 ridges
+ *    so zero sky strokes leak through mountain gaps.
+ * 2. Pure Instanced Oil-Paint Brush Stroke Pass:
+ *    - Static World Strokes (up to ~960k): Swirling sky currents, moon & concentric halos,
+ *      radiating stars, 3 mountain ranges (with snow caps on layer 3), rolling hills,
+ *      circular dirt path, wheat field, drooping sunflowers facing one direction,
+ *      cottage with warm windows, village houses & church steeple, flame cypress trees,
+ *      rock cliff, cascading waterfall, winding river with reflections, stone arch bridge,
+ *      and path obstacles (wooden fences, stone walls, fallen logs).
+ *    - Dynamic Strokes (up to ~140k updated per frame):
+ *      - Real-time fine grass ring generated around the camera every frame
+ *      - Turning windmill sails
+ *      - Articulated brown horse (head, neck, torso, tail, 4 multi-jointed legs) + saddle + reins
+ *      - Rider in blue cloak & wide-brimmed hat + glowing warm swinging lantern
+ * 3. Custom GLSL ES 3.00 Impasto Bristle Shader:
+ *    - Enforces screen-space min/max stroke dimensions in pixels
+ *    - Continuous distance thinning & fade-out (strokes become fewer & larger in distance,
+ *      then smoothly shrink and fade without popping)
+ *    - Distance-proportional front-to-back depth bias (`gl_Position.z`) to prevent z-fighting
+ *    - 16 procedural parallel bristles per quad, tapered ends, ridge impasto normal lighting,
+ *      cool moonlight palette vs. warm lantern/window point lights, and per-stroke pigment jitter.
+ */
+
+// ---------------------------------------------------------------------------
+// 1. Deterministic PRNG & Noise Utilities
+// ---------------------------------------------------------------------------
+let rngSeed = 18890618; // June 1889 - The Starry Night
+function rand() {
+  rngSeed = (rngSeed * 1664525 + 1013904223) >>> 0;
+  return rngSeed / 4294967296;
+}
+function randRange(a, b) {
+  return a + (b - a) * rand();
+}
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// Fast 2D hash & value noise for procedural terrain, sky swirls, and hills
+function hash2(ix, iz) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function noise2D(x, z) {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz);
+  const b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1);
+  const d = hash2(ix + 1, iz + 1);
+  return mix(mix(a, b, ux), mix(c, d, ux), uz);
+}
+
+function fbm2D(x, z, octaves = 4) {
+  let val = 0;
+  let amp = 0.5;
+  let freq = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * (noise2D(x * freq, z * freq) * 2 - 1);
+    freq *= 2.03;
+    amp *= 0.5;
+  }
+  return val;
+}
+
+// ---------------------------------------------------------------------------
+// 2. World Geography & Heightfield Functions
+// ---------------------------------------------------------------------------
+const PATH_RADIUS = 56.0;
+
+// Circular path center is slightly oval/organic so the ride feels scenic
+function getPathPoint(angle) {
+  const r = PATH_RADIUS + Math.sin(angle * 2.0) * 5.5 + Math.cos(angle * 3.0) * 3.0;
+  return {
+    x: Math.cos(angle) * r,
+    z: Math.sin(angle) * r,
+    r
+  };
+}
+
+function getPathTangent(angle) {
+  const eps = 0.002;
+  const p0 = getPathPoint(angle - eps);
+  const p1 = getPathPoint(angle + eps);
+  const dx = p1.x - p0.x;
+  const dz = p1.z - p0.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return { x: dx / len, z: dz / len };
+}
+
+// Distance from (x, z) to the circular riding path
+function distToPath(x, z) {
+  const ang = Math.atan2(z, x);
+  const p = getPathPoint(ang);
+  return Math.hypot(x - p.x, z - p.z);
+}
+
+// Winding river path along X = riverX(z)
+function getRiverX(z) {
+  return -24.0 + Math.sin(z * 0.035) * 14.0 + Math.cos(z * 0.018) * 8.0;
+}
+
+// Bridge location: where the northern arc of the circular path crosses the river
+const BRIDGE_Z = -52.5;
+const BRIDGE_X = getRiverX(BRIDGE_Z);
+
+// Terrain elevation H(x, z)
+function getTerrainHeight(x, z) {
+  // Base gentle Provençal rolling hills
+  let h = fbm2D(x * 0.014 + 3.1, z * 0.014 - 1.7, 4) * 5.2;
+  h += Math.sin(x * 0.025) * Math.cos(z * 0.022) * 2.2;
+
+  // Flatten near the circular riding path so path & bridge stay smoothly rideable
+  const dPath = distToPath(x, z);
+  const pathBlend = smoothstep(2.8, 12.5, dPath);
+  const pathBaseH = 0.6 + Math.sin(Math.atan2(z, x) * 2.0) * 0.45;
+  h = mix(pathBaseH, h, pathBlend);
+
+  // Carve river channel
+  const rx = getRiverX(z);
+  const dRiver = Math.abs(x - rx);
+  const riverDepth = (1.0 - smoothstep(2.6, 8.5, dRiver)) * 3.2;
+  h -= riverDepth;
+
+  // Waterfall cliff in the north-west background (around z < -85, x near river)
+  if (z < -76.0) {
+    const cliffFactor = smoothstep(-76.0, -108.0, z);
+    const cliffNoise = fbm2D(x * 0.05, z * 0.05, 3) * 3.5;
+    h += cliffFactor * (24.0 + cliffNoise);
+  }
+
+  // Keep bridge deck elevated cleanly over river
+  const dBridge = Math.hypot(x - BRIDGE_X, z - BRIDGE_Z);
+  if (dBridge < 9.5) {
+    const arch = Math.cos(clamp((x - BRIDGE_X) / 7.5, -1, 1) * Math.PI * 0.5) * 1.45;
+    const bridgeH = pathBaseH + 0.55 + arch;
+    const bBlend = 1.0 - smoothstep(4.5, 9.5, dBridge);
+    h = mix(h, bridgeH, bBlend);
+  }
+
+  return h;
+}
+
+function getTerrainNormal(x, z) {
+  const e = 0.45;
+  const hL = getTerrainHeight(x - e, z);
+  const hR = getTerrainHeight(x + e, z);
+  const hD = getTerrainHeight(x, z - e);
+  const hU = getTerrainHeight(x, z + e);
+  const nx = hL - hR;
+  const ny = 2 * e;
+  const nz = hD - hU;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  return [nx / len, ny / len, nz / len];
+}
+
+// ---------------------------------------------------------------------------
+// 3. Color Packing & Pigment Palette Helpers
+// ---------------------------------------------------------------------------
+function packRGBA8(r, g, b, a = 255) {
+  const ir = clamp(Math.round(r * 255), 0, 255);
+  const ig = clamp(Math.round(g * 255), 0, 255);
+  const ib = clamp(Math.round(b * 255), 0, 255);
+  const ia = clamp(Math.round(a), 0, 255);
+  return ((ia << 24) | (ib << 16) | (ig << 8) | ir) >>> 0;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Stroke Buffer Builder (14 floats / 56 bytes per stroke instance)
+// ---------------------------------------------------------------------------
+/**
+ * Instance Attributes per Brush Stroke (56 bytes):
+ *  0..2  : aPos (vec3)       - World position
+ *  3..5  : aDir (vec3)       - Unit tangent direction along brush stroke
+ *  6..8  : aNorm (vec3)      - Surface / impasto normal
+ *  9..10 : aSize (vec2)      - Length and width in world units
+ *  11    : aColHi (uint32)   - Highlight paint RGBA8
+ *  12    : aColLo (uint32)   - Shadow paint RGBA8
+ *  13    : aMeta (uint32)    - Byte0: seed (0..255)
+ *                              Byte1: type (0=terrain/prop, 1=sky, 2=moon/star, 3=water, 4=emissive, 5=foliage/grass)
+ *                              Byte2: lodGroup (0..255 density keep threshold)
+ *                              Byte3: maxScreenPx (upper screen-space size limit)
+ */
+const FLOATS_PER_STROKE = 14;
+
+class StrokeCollector {
+  constructor(maxCount) {
+    this.maxCount = maxCount;
+    this.f32 = new Float32Array(maxCount * FLOATS_PER_STROKE);
+    this.u32 = new Uint32Array(this.f32.buffer);
+    this.count = 0;
+  }
+
+  add(x, y, z, dx, dy, dz, nx, ny, nz, len, wid, hiRGB, loRGB, type = 0, lodKeep = 255, maxPx = 42) {
+    if (this.count >= this.maxCount) return;
+    const i = this.count * FLOATS_PER_STROKE;
+    const dLen = Math.hypot(dx, dy, dz) || 1;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+
+    this.f32[i + 0] = x;
+    this.f32[i + 1] = y;
+    this.f32[i + 2] = z;
+
+    this.f32[i + 3] = dx / dLen;
+    this.f32[i + 4] = dy / dLen;
+    this.f32[i + 5] = dz / dLen;
+
+    this.f32[i + 6] = nx / nLen;
+    this.f32[i + 7] = ny / nLen;
+    this.f32[i + 8] = nz / nLen;
+
+    this.f32[i + 9] = len;
+    this.f32[i + 10] = wid;
+
+    this.u32[i + 11] = packRGBA8(hiRGB[0], hiRGB[1], hiRGB[2], 255);
+    this.u32[i + 12] = packRGBA8(loRGB[0], loRGB[1], loRGB[2], 255);
+
+    const seed = (rand() * 255) | 0;
+    const meta =
+      (seed & 0xff) |
+      ((type & 0xff) << 8) |
+      ((clamp(Math.round(lodKeep), 0, 255) & 0xff) << 16) |
+      ((clamp(Math.round(maxPx), 4, 255) & 0xff) << 24);
+    this.u32[i + 13] = meta >>> 0;
+
+    this.count++;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. World Obstacle Definitions (Fences, Stone Walls, Fallen Logs)
+// ---------------------------------------------------------------------------
+const OBSTACLES = [];
+function buildObstacles() {
+  OBSTACLES.length = 0;
+  // Place 9 jumpable obstacles spaced nicely around the circular path (avoiding the bridge)
+  const count = 9;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + 0.35;
+    const pt = getPathPoint(angle);
+    // Skip if too close to bridge
+    if (Math.hypot(pt.x - BRIDGE_X, pt.z - BRIDGE_Z) < 15.0) continue;
+    const tang = getPathTangent(angle);
+    const groundY = getTerrainHeight(pt.x, pt.z);
+    const kinds = ['fence', 'wall', 'log'];
+    const kind = kinds[i % kinds.length];
+    OBSTACLES.push({
+      angle,
+      x: pt.x,
+      y: groundY,
+      z: pt.z,
+      tx: tang.x,
+      tz: tang.z,
+      nx: -tang.z,
+      nz: tang.x,
+      kind,
+      height: kind === 'wall' ? 1.05 : kind === 'fence' ? 1.15 : 0.85,
+      width: 4.4
+    });
+  }
+}
+buildObstacles();
+
+// ---------------------------------------------------------------------------
+// 6. Procedural 3D Oil-Paint World Generator
+// ---------------------------------------------------------------------------
+function generateStaticWorldStrokes(targetTotal) {
+  const sc = new StrokeCollector(targetTotal);
+  const scale = targetTotal / 960000;
+  const N = (base) => Math.max(12, Math.round(base * scale));
+
+  // --- A. STARRY NIGHT SKY (Swirling Double-Vortex & Curl Wind Currents) ---
+  // Sky dome radius ~340..390
+  const skyCount = N(175000);
+  const skyPalette = [
+    [[0.12, 0.27, 0.64], [0.05, 0.11, 0.32]], // Cobalt blue
+    [[0.17, 0.38, 0.78], [0.07, 0.16, 0.44]], // Ultramarine
+    [[0.10, 0.42, 0.56], [0.04, 0.17, 0.28]], // Viridian / blue-green
+    [[0.26, 0.52, 0.86], [0.10, 0.23, 0.52]], // Luminous cerulean streak
+    [[0.08, 0.19, 0.48], [0.03, 0.07, 0.22]]  // Deep Prussian night
+  ];
+
+  // Two primary Van Gogh vortex centers in the northern/north-eastern sky
+  const v1 = { x: -45, y: 125, z: -295 };
+  const v2 = { x: 65, y: 155, z: -285 };
+
+  for (let i = 0; i < skyCount; i++) {
+    const u = rand();
+    const v = rand();
+    const theta = u * Math.PI * 2;
+    // Concentrate slightly more strokes toward visible horizon and upper sky
+    const phi = Math.acos(1.0 - v * 0.96);
+    const R = 355.0 + randRange(-14, 14);
+    const sx = Math.sin(phi) * Math.cos(theta) * R;
+    const sy = Math.cos(phi) * R - 12.0;
+    const sz = Math.sin(phi) * Math.sin(theta) * R;
+    if (sy < -18) continue;
+
+    // Curl flow field combining wavy currents + two dramatic Van Gogh spirals
+    let fx = Math.cos(sy * 0.035 + sz * 0.015) * 1.4;
+    let fy = Math.sin(sx * 0.025 + sz * 0.02) * 0.85;
+    let fz = -Math.sin(sx * 0.022) * 0.9;
+
+    // Vortex 1 swirl
+    const dx1 = sx - v1.x, dy1 = sy - v1.y, dz1 = sz - v1.z;
+    const d1 = Math.hypot(dx1, dy1, dz1) + 1e-3;
+    const w1 = Math.exp(-d1 / 95.0) * 3.8;
+    fx += (-dy1 / d1) * w1;
+    fy += (dx1 / d1) * w1;
+
+    // Vortex 2 counter-swirl
+    const dx2 = sx - v2.x, dy2 = sy - v2.y, dz2 = sz - v2.z;
+    const d2 = Math.hypot(dx2, dy2, dz2) + 1e-3;
+    const w2 = Math.exp(-d2 / 80.0) * 3.4;
+    fx += (dy2 / d2) * w2;
+    fy += (-dx2 / d2) * w2;
+
+    // Project flow vector onto sphere tangent plane
+    const nx = -sx / R, ny = -sy / R, nz = -sz / R;
+    const dot = fx * nx + fy * ny + fz * nz;
+    fx -= nx * dot;
+    fy -= ny * dot;
+    fz -= nz * dot;
+
+    // Choose pigment palette based on swirl bands
+    const band = Math.sin(d1 * 0.085) + Math.cos(d2 * 0.09) + fbm2D(sx * 0.02, sy * 0.02, 2);
+    let palIdx = 0;
+    if (band > 0.85) palIdx = 3;
+    else if (band > 0.25) palIdx = 2;
+    else if (band > -0.35) palIdx = 1;
+    else if (band > -0.95) palIdx = 0;
+    else palIdx = 4;
+
+    const pal = skyPalette[palIdx];
+    const strokeLen = randRange(9.5, 19.0);
+    const strokeWid = randRange(1.5, 3.1);
+    sc.add(sx, sy, sz, fx, fy, fz, nx, ny, nz, strokeLen, strokeWid, pal[0], pal[1], 1, 255, 58);
+  }
+
+  // --- B. GOLDEN-ORANGE FULL MOON & CONCENTRIC HALO RINGS ---
+  const moonPos = { x: 145, y: 158, z: -275 };
+  const moonNormal = [-0.42, -0.45, 0.78];
+  // Moon core strokes
+  const moonCoreStrokes = N(2400);
+  for (let i = 0; i < moonCoreStrokes; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand()) * 17.5;
+    const px = moonPos.x + Math.cos(a) * r;
+    const py = moonPos.y + Math.sin(a) * r;
+    const pz = moonPos.z + (r / 17.5) * 1.5;
+    const tx = -Math.sin(a), ty = Math.cos(a), tz = 0;
+    const core = 1.0 - r / 17.5;
+    const hi = [mix(1.0, 1.0, core), mix(0.68, 0.94, core), mix(0.14, 0.52, core)];
+    const lo = [0.92, 0.52, 0.08];
+    sc.add(px, py, pz, tx, ty, tz, moonNormal[0], moonNormal[1], moonNormal[2],
+      randRange(3.2, 6.0), randRange(1.2, 2.2), hi, lo, 2, 255, 52);
+  }
+
+  // Concentric swirling moon halos
+  const haloStrokes = N(11500);
+  for (let i = 0; i < haloStrokes; i++) {
+    const ring = Math.floor(rand() * 5);
+    const baseR = 21.0 + ring * 10.5 + randRange(-2.8, 2.8);
+    const a = rand() * Math.PI * 2;
+    const px = moonPos.x + Math.cos(a) * baseR;
+    const py = moonPos.y + Math.sin(a) * baseR;
+    const pz = moonPos.z - ring * 0.4;
+    const tx = -Math.sin(a) + Math.cos(a * 3) * 0.15;
+    const ty = Math.cos(a) + Math.sin(a * 3) * 0.15;
+    const fade = 1.0 - ring / 5.2;
+    const hi = [mix(0.32, 0.98, fade), mix(0.55, 0.84, fade), mix(0.75, 0.30, fade)];
+    const lo = [mix(0.16, 0.78, fade), mix(0.36, 0.58, fade), mix(0.62, 0.18, fade)];
+    sc.add(px, py, pz, tx, ty, 0, moonNormal[0], moonNormal[1], moonNormal[2],
+      randRange(6.5, 13.0), randRange(1.4, 2.6), hi, lo, 2, 255, 55);
+  }
+
+  // --- C. RADIATING GOLDEN STARS IN THE SKY ---
+  const starPositions = [
+    [-165, 175, -260, 14], [-110, 140, -285, 11], [-22, 188, -268, 15],
+    [35, 118, -305, 12], [95, 195, -255, 13], [-195, 110, -245, 11],
+    [195, 115, -245, 11], [-75, 210, -240, 12], [12, 225, -225, 13],
+    [-230, 145, -180, 12], [225, 155, -175, 12], [-145, 165, 240, 13],
+    [130, 175, 245, 13], [0, 190, 260, 14]
+  ];
+  const starStrokesEach = N(520);
+  for (const [sx, sy, sz, rad] of starPositions) {
+    const toCamLen = Math.hypot(sx, sy, sz) || 1;
+    const nx = -sx / toCamLen, ny = -sy / toCamLen, nz = -sz / toCamLen;
+    // Build orthonormal tangent basis on sky sphere
+    let ux = -nz, uy = 0, uz = nx;
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    ux /= uLen; uz /= uLen;
+    const vx = ny * uz - nz * uy;
+    const vy = nz * ux - nx * uz;
+    const vz = nx * uy - ny * ux;
+
+    for (let j = 0; j < starStrokesEach; j++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.pow(rand(), 0.7) * rad;
+      const px = sx + (ux * Math.cos(a) + vx * Math.sin(a)) * r;
+      const py = sy + (uy * Math.cos(a) + vy * Math.sin(a)) * r;
+      const pz = sz + (uz * Math.cos(a) + vz * Math.sin(a)) * r;
+      // Tangent circular burst strokes
+      const tx = -ux * Math.sin(a) + vx * Math.cos(a);
+      const ty = -uy * Math.sin(a) + vy * Math.cos(a);
+      const tz = -uz * Math.sin(a) + vz * Math.cos(a);
+      const t = 1.0 - r / rad;
+      const hi = [mix(0.45, 1.0, t), mix(0.66, 0.95, t), mix(0.85, 0.45, t)];
+      const lo = [mix(0.22, 0.85, t), mix(0.42, 0.72, t), mix(0.68, 0.22, t)];
+      sc.add(px, py, pz, tx, ty, tz, nx, ny, nz,
+        randRange(2.4, 5.4), randRange(0.9, 1.8), hi, lo, 2, 255, 48);
+    }
+  }
+
+  // --- D. THREE LAYERS OF MOUNTAINS (Layer 3 has Snow Caps) ---
+  // Mountain ridge height helper shared with silhouette mesh builder
+  window.__getMountainLayerHeight = (layer, angle) => {
+    if (layer === 0) {
+      return 26 + Math.sin(angle * 4.0 + 0.5) * 9 + Math.cos(angle * 9.0) * 4.5 + fbm2D(Math.cos(angle) * 3, Math.sin(angle) * 3, 3) * 6;
+    } else if (layer === 1) {
+      return 44 + Math.sin(angle * 3.0 - 0.8) * 14 + Math.cos(angle * 7.0 + 1.2) * 7 + fbm2D(Math.cos(angle) * 4 + 5, Math.sin(angle) * 4, 3) * 9;
+    } else {
+      return 68 + Math.sin(angle * 2.0 + 1.1) * 20 + Math.cos(angle * 6.0 - 0.4) * 11 + fbm2D(Math.cos(angle) * 5 - 3, Math.sin(angle) * 5, 4) * 13;
+    }
+  };
+
+  const layerConfigs = [
+    { dist: 165, count: N(32000), hi: [0.14, 0.23, 0.44], lo: [0.06, 0.10, 0.24], snow: false },
+    { dist: 225, count: N(38000), hi: [0.18, 0.29, 0.54], lo: [0.08, 0.13, 0.30], snow: false },
+    { dist: 290, count: N(46000), hi: [0.24, 0.38, 0.66], lo: [0.10, 0.17, 0.38], snow: true }
+  ];
+
+  layerConfigs.forEach((cfg, layerIdx) => {
+    for (let i = 0; i < cfg.count; i++) {
+      const ang = rand() * Math.PI * 2;
+      const ridgeH = window.__getMountainLayerHeight(layerIdx, ang);
+      const fracY = Math.pow(rand(), 0.72); // denser near ridgeline
+      const py = -8.0 + fracY * (ridgeH + 8.0);
+      const r = cfg.dist + (1.0 - fracY) * 16.0 + randRange(-2.5, 2.5);
+      const px = Math.cos(ang) * r;
+      const pz = Math.sin(ang) * r;
+
+      // Flowing contour brush direction along mountain slopes
+      const slopeSign = Math.cos(ang * (5 + layerIdx * 2)) >= 0 ? 1 : -1;
+      const tx = -Math.sin(ang) * slopeSign;
+      const ty = 0.42 * slopeSign;
+      const tz = Math.cos(ang) * slopeSign;
+
+      const nx = -Math.cos(ang) * 0.85;
+      const ny = 0.52;
+      const nz = -Math.sin(ang) * 0.85;
+
+      let hi = cfg.hi;
+      let lo = cfg.lo;
+      // Farthest layer gets luminous moonlit snow strokes on high peaks
+      if (cfg.snow && py > 52.0 + Math.sin(ang * 8.0) * 4.0) {
+        const snowMix = smoothstep(50.0, 68.0, py);
+        hi = [mix(hi[0], 0.74, snowMix), mix(hi[1], 0.84, snowMix), mix(hi[2], 0.98, snowMix)];
+        lo = [mix(lo[0], 0.36, snowMix), mix(lo[1], 0.48, snowMix), mix(lo[2], 0.74, snowMix)];
+      }
+
+      sc.add(px, py, pz, tx, ty, tz, nx, ny, nz,
+        randRange(4.8, 9.5), randRange(1.2, 2.3), hi, lo, 0, 255, 50);
+    }
+  });
+
+  // --- E. ROLLING TERRAIN, CIRCULAR DIRT PATH & WINDING RIVER ---
+  const terrainStrokes = N(235000);
+  for (let i = 0; i < terrainStrokes; i++) {
+    // Concentrate strokes closer to the playable basin (radius 0..135)
+    const r = Math.pow(rand(), 0.62) * 138.0;
+    const ang = rand() * Math.PI * 2;
+    const x = Math.cos(ang) * r;
+    const z = Math.sin(ang) * r;
+    const y = getTerrainHeight(x, z);
+    const [nx, ny, nz] = getTerrainNormal(x, z);
+
+    const dPath = distToPath(x, z);
+    const rx = getRiverX(z);
+    const dRiver = Math.abs(x - rx);
+    const dBridge = Math.hypot(x - BRIDGE_X, z - BRIDGE_Z);
+
+    // River water surface
+    if (dRiver < 4.3 && dBridge > 4.2 && z > -78.0) {
+      const waterY = getTerrainHeight(rx, z) + 0.42;
+      const flowX = Math.cos(z * 0.035) * 0.35;
+      const flowZ = 1.0;
+      // River reflects starry sky blues + warm golden ripples
+      const isGoldRipple = hash2(Math.floor(x * 1.5), Math.floor(z * 1.5)) > 0.76;
+      const hi = isGoldRipple ? [0.88, 0.72, 0.34] : [0.22, 0.45, 0.78];
+      const lo = [0.06, 0.14, 0.34];
+      sc.add(x, waterY, z, flowX, 0.0, flowZ, 0, 1, 0,
+        randRange(1.4, 3.0), randRange(0.28, 0.55), hi, lo, 3, 255, 42);
+      continue;
+    }
+
+    // Circular dirt path
+    if (dPath < 3.1) {
+      const pAng = Math.atan2(z, x);
+      const tang = getPathTangent(pAng);
+      const hi = [0.46, 0.43, 0.44]; // Cool moonlit dusty ochre-grey (warms up near lantern!)
+      const lo = [0.20, 0.19, 0.24];
+      const lodKeep = r < 72 ? 255 : 190;
+      sc.add(x, y + 0.04, z, tang.x, 0.02, tang.z, nx, ny, nz,
+        randRange(1.1, 2.2), randRange(0.26, 0.48), hi, lo, 0, lodKeep, 40);
+      continue;
+    }
+
+    // Rolling meadow / hillside soil & moss strokes
+    const slopeFlowX = -nz;
+    const slopeFlowZ = nx;
+    const meadowVar = noise2D(x * 0.06, z * 0.06);
+    const hi = meadowVar > 0.52 ? [0.16, 0.31, 0.36] : [0.14, 0.26, 0.38];
+    const lo = [0.05, 0.10, 0.19];
+    const lodKeep = r < 68 ? 255 : r < 100 ? 185 : 120;
+    sc.add(x, y + 0.03, z, slopeFlowX, 0.05, slopeFlowZ, nx, ny, nz,
+      randRange(1.2, 2.5), randRange(0.32, 0.62), hi, lo, 0, lodKeep, 44);
+  }
+
+  // --- F. WHEAT FIELD (Swaying Golden-Moonlit Stalks & Heads) ---
+  // Located in the south-east quadrant inside/beside the path
+  const wheatStrokes = N(46000);
+  for (let i = 0; i < wheatStrokes; i++) {
+    const x = randRange(12, 46);
+    const z = randRange(10, 44);
+    if (distToPath(x, z) < 4.2) continue;
+    const y = getTerrainHeight(x, z);
+    const h = randRange(0.85, 1.45);
+    const sway = Math.sin(x * 0.25 + z * 0.2) * 0.25;
+    // Moonlit desaturated gold-olive hi, deep indigo-ochre lo
+    const hi = [0.56, 0.54, 0.38];
+    const lo = [0.18, 0.19, 0.22];
+    sc.add(x + sway * 0.4, y + h * 0.5, z, sway, 1.0, 0.12, 0.2, 0.95, 0.2,
+      h, randRange(0.08, 0.15), hi, lo, 5, 220, 32);
+  }
+
+  // --- G. SUNFLOWER FIELD (Drooping at Night, All Facing Same Direction) ---
+  // Located in the south-west quadrant
+  const sunflowerCount = N(1650);
+  const sunFaceDir = { x: 0.72, y: -0.52, z: -0.46 }; // Drooping downward & facing east-northeast
+  for (let i = 0; i < sunflowerCount; i++) {
+    const sx = randRange(-44, -10);
+    const sz = randRange(12, 44);
+    if (distToPath(sx, sz) < 4.5 || Math.abs(sx - getRiverX(sz)) < 6.0) continue;
+    const sy = getTerrainHeight(sx, sz);
+    const stemH = randRange(1.35, 2.05);
+
+    // Stem & leaves (6 strokes)
+    for (let s = 0; s < 6; s++) {
+      const t = s / 6;
+      const bend = t * t * 0.32;
+      sc.add(sx + sunFaceDir.x * bend, sy + t * stemH, sz + sunFaceDir.z * bend,
+        sunFaceDir.x * 0.35, 1.0, sunFaceDir.z * 0.35, 0.3, 0.9, 0.3,
+        0.42, 0.10, [0.16, 0.33, 0.28], [0.06, 0.13, 0.15], 5, 240, 30);
+    }
+
+    // Drooping flower head (petals + dark seed center)
+    const hx = sx + sunFaceDir.x * 0.34;
+    const hy = sy + stemH - 0.08;
+    const hz = sz + sunFaceDir.z * 0.34;
+    // Center disk
+    sc.add(hx, hy, hz, 0, 1, 0, sunFaceDir.x, sunFaceDir.y, sunFaceDir.z,
+      0.34, 0.32, [0.26, 0.19, 0.14], [0.10, 0.08, 0.09], 0, 245, 34);
+    // 10 radiating drooping petals
+    for (let p = 0; p < 10; p++) {
+      const pa = (p / 10) * Math.PI * 2;
+      const px = hx + Math.cos(pa) * 0.22;
+      const py = hy + Math.sin(pa) * 0.20 - 0.05;
+      const pz = hz + Math.sin(pa) * 0.14;
+      sc.add(px, py, pz, Math.cos(pa), Math.sin(pa) - 0.35, Math.sin(pa) * 0.5,
+        sunFaceDir.x, sunFaceDir.y, sunFaceDir.z,
+        0.28, 0.11, [0.68, 0.58, 0.24], [0.26, 0.22, 0.14], 0, 245, 32);
+    }
+  }
+
+  // --- H. HELPER TO PAINT 3D BOXES, ROOFS, CYLINDERS & CONES IN STROKES ---
+  function paintBox(cx, cy, cz, wx, wy, wz, yaw, hi, lo, density = 14, type = 0, maxPx = 38) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const toWorld = (lx, ly, lz) => [
+      cx + lx * cosY - lz * sinY,
+      cy + ly,
+      cz + lx * sinY + lz * cosY
+    ];
+    const faces = [
+      { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0], su: wx, sv: wy, d: wz * 0.5 },
+      { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0], su: wx, sv: wy, d: wz * 0.5 },
+      { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], su: wz, sv: wy, d: wx * 0.5 },
+      { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], su: wz, sv: wy, d: wx * 0.5 },
+      { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, 1], su: wx, sv: wz, d: wy * 0.5 }
+    ];
+    for (const f of faces) {
+      const area = f.su * f.sv;
+      const count = Math.max(4, Math.round(area * density * scale));
+      for (let i = 0; i < count; i++) {
+        const uu = randRange(-0.5, 0.5) * f.su;
+        const vv = randRange(-0.5, 0.5) * f.sv;
+        const lx = f.n[0] * f.d + f.u[0] * uu + f.v[0] * vv;
+        const ly = f.n[1] * f.d + f.u[1] * uu + f.v[1] * vv;
+        const lz = f.n[2] * f.d + f.u[2] * uu + f.v[2] * vv;
+        const [px, py, pz] = toWorld(lx, ly, lz);
+        const [dx, dy, dz] = toWorld(f.u[0], f.u[1], f.u[2]);
+        const [nx, ny, nz] = toWorld(f.n[0], f.n[1], f.n[2]);
+        sc.add(px, py, pz, dx - cx, dy - cy, dz - cz, nx - cx, ny - cy, nz - cz,
+          randRange(0.45, 0.95), randRange(0.16, 0.30), hi, lo, type, 255, maxPx);
+      }
+    }
+  }
+
+  function paintGableRoof(cx, cy, cz, wx, wy, wz, yaw, hi, lo, density = 16) {
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const toWorld = (lx, ly, lz) => [
+      cx + lx * cosY - lz * sinY,
+      cy + ly,
+      cz + lx * sinY + lz * cosY
+    ];
+    const slopeLen = Math.hypot(wx * 0.5, wy);
+    const count = Math.max(12, Math.round(slopeLen * wz * 2 * density * scale));
+    for (let i = 0; i < count; i++) {
+      const side = rand() < 0.5 ? -1 : 1;
+      const t = rand(); // 0 at eave, 1 at ridge
+      const lx = side * (1.0 - t) * wx * 0.5;
+      const ly = t * wy;
+      const lz = randRange(-0.5, 0.5) * wz;
+      const [px, py, pz] = toWorld(lx, ly, lz);
+      const [dx, dy, dz] = toWorld(-side * wx * 0.5, wy, 0);
+      const [nx, ny, nz] = toWorld(side * wy, wx * 0.5, 0);
+      sc.add(px, py, pz, dx - cx, dy - cy, dz - cz, nx - cx, ny - cy, nz - cz,
+        randRange(0.5, 1.0), randRange(0.18, 0.32), hi, lo, 0, 255, 38);
+    }
+  }
+
+  // --- I. STONE COTTAGE WITH WARM GLOWING WINDOWS ---
+  const cotX = 24.0, cotZ = -18.0;
+  const cotY = getTerrainHeight(cotX, cotZ);
+  paintBox(cotX, cotY + 1.8, cotZ, 5.6, 3.6, 4.4, 0.35, [0.34, 0.39, 0.52], [0.14, 0.17, 0.28], 26);
+  paintGableRoof(cotX, cotY + 3.6, cotZ, 6.2, 2.3, 4.9, 0.35, [0.24, 0.22, 0.35], [0.09, 0.08, 0.18], 26);
+  // Chimney
+  paintBox(cotX + 1.4, cotY + 5.2, cotZ - 0.8, 0.8, 1.8, 0.8, 0.35, [0.32, 0.35, 0.46], [0.12, 0.14, 0.24], 20);
+  // Warm glowing cottage windows (emissive type = 4)
+  paintBox(cotX - 1.2, cotY + 1.9, cotZ + 2.25, 1.05, 1.15, 0.16, 0.35, [1.0, 0.82, 0.28], [0.95, 0.58, 0.12], 45, 4);
+  paintBox(cotX + 1.3, cotY + 1.9, cotZ + 2.25, 1.05, 1.15, 0.16, 0.35, [1.0, 0.82, 0.28], [0.95, 0.58, 0.12], 45, 4);
+  paintBox(cotX + 2.85, cotY + 1.9, cotZ + 0.2, 0.16, 1.15, 1.05, 0.35, [1.0, 0.80, 0.25], [0.92, 0.55, 0.10], 45, 4);
+
+  // --- J. TURNING WINDMILL (Tower + Rotating Sails Rendered Dynamically) ---
+  const wmX = -14.0, wmZ = -22.0;
+  const wmY = getTerrainHeight(wmX, wmZ);
+  window.__windmillPos = { x: wmX, y: wmY, z: wmZ };
+  const wmStrokes = N(9500);
+  for (let i = 0; i < wmStrokes; i++) {
+    const t = rand(); // 0 base .. 1 top of tower
+    const rad = mix(2.6, 1.75, t);
+    const a = rand() * Math.PI * 2;
+    const px = wmX + Math.cos(a) * rad;
+    const py = wmY + t * 8.2;
+    const pz = wmZ + Math.sin(a) * rad;
+    const isCap = t > 0.86;
+    const hi = isCap ? [0.22, 0.26, 0.42] : [0.36, 0.41, 0.54];
+    const lo = isCap ? [0.08, 0.10, 0.22] : [0.15, 0.18, 0.30];
+    sc.add(px, py, pz, -Math.sin(a), 0.15, Math.cos(a), Math.cos(a), 0.2, Math.sin(a),
+      randRange(0.5, 1.0), randRange(0.18, 0.32), hi, lo, 0, 255, 38);
+  }
+  // Warm windmill window
+  paintBox(wmX, wmY + 3.2, wmZ + 2.25, 0.85, 1.0, 0.2, 0.0, [1.0, 0.82, 0.30], [0.92, 0.55, 0.12], 45, 4);
+
+  // --- K. PROVENÇAL VILLAGE WITH CHURCH STEEPLE & LIT WINDOWS ---
+  const villageCenter = { x: 64.0, z: -48.0 };
+  const houses = [
+    [-8, -4, 4.8, 3.2, 4.0, 0.2],
+    [7, -6, 5.2, 3.6, 4.2, -0.3],
+    [-4, 7, 4.5, 3.0, 3.8, 0.45],
+    [9, 6, 4.6, 3.4, 4.4, -0.15],
+    [-14, 3, 4.2, 2.9, 3.6, 0.1]
+  ];
+  for (const [ox, oz, wx, wy, wz, yaw] of houses) {
+    const hx = villageCenter.x + ox;
+    const hz = villageCenter.z + oz;
+    const hy = getTerrainHeight(hx, hz);
+    paintBox(hx, hy + wy * 0.5, hz, wx, wy, wz, yaw, [0.30, 0.37, 0.52], [0.11, 0.15, 0.28], 18);
+    paintGableRoof(hx, hy + wy, hz, wx + 0.5, 1.9, wz + 0.4, yaw, [0.20, 0.23, 0.38], [0.07, 0.09, 0.20], 18);
+    // Warm glowing village windows
+    paintBox(hx, hy + wy * 0.52, hz + wz * 0.52, 0.9, 0.95, 0.18, yaw, [1.0, 0.82, 0.28], [0.95, 0.56, 0.12], 35, 4);
+  }
+
+  // Tall Church & Spire
+  const chX = villageCenter.x + 1.5, chZ = villageCenter.z - 12.0;
+  const chY = getTerrainHeight(chX, chZ);
+  paintBox(chX, chY + 2.8, chZ, 5.4, 5.6, 8.2, 0.12, [0.34, 0.42, 0.58], [0.13, 0.17, 0.32], 22);
+  paintGableRoof(chX, chY + 5.6, chZ, 5.8, 2.6, 8.5, 0.12, [0.22, 0.26, 0.42], [0.08, 0.10, 0.22], 20);
+  // Church Bell Tower & Tall Pointed Steeple
+  const twX = chX, twZ = chZ + 4.4;
+  paintBox(twX, chY + 5.5, twZ, 2.8, 11.0, 2.8, 0.12, [0.36, 0.45, 0.62], [0.14, 0.18, 0.34], 24);
+  const spireStrokes = N(4200);
+  for (let i = 0; i < spireStrokes; i++) {
+    const t = rand(); // 0 base .. 1 tip
+    const r = (1.0 - t) * 1.75;
+    const a = rand() * Math.PI * 2;
+    const px = twX + Math.cos(a) * r;
+    const py = chY + 11.0 + t * 9.5;
+    const pz = twZ + Math.sin(a) * r;
+    sc.add(px, py, pz, 0, 1, 0, Math.cos(a), 0.3, Math.sin(a),
+      randRange(0.45, 0.95), randRange(0.14, 0.26), [0.28, 0.38, 0.60], [0.10, 0.14, 0.28], 0, 255, 36);
+  }
+  // Church stained-glass warm rose window
+  paintBox(twX, chY + 6.8, twZ + 1.45, 1.05, 1.6, 0.16, 0.12, [1.0, 0.84, 0.32], [0.95, 0.55, 0.12], 45, 4);
+
+  // --- L. FLAME-SHAPED CYPRESS TREES (Iconic Van Gogh Swirling Dark Greens) ---
+  const cypressSpots = [
+    [-34, -8, 13.5], [-38, -2, 10.5], [38, -28, 12.5], [46, -38, 14.0],
+    [54, -56, 11.5], [75, -42, 13.0], [-5, 36, 12.0], [10, -44, 11.0],
+    [-46, 26, 12.5], [48, 22, 11.5]
+  ];
+  const cypressStrokesEach = N(2400);
+  for (const [cx, cz, height] of cypressSpots) {
+    const cy = getTerrainHeight(cx, cz);
+    for (let i = 0; i < cypressStrokesEach; i++) {
+      const t = rand(); // 0 bottom .. 1 tip
+      // Flame profile: narrow base, wide lower-mid, tapering twisted flame tip
+      const profile = Math.sin(Math.pow(t, 0.68) * Math.PI) * (1.0 - t * 0.35);
+      const rad = profile * (height * 0.16) + 0.08;
+      const a = rand() * Math.PI * 2 + t * 4.5;
+      const swayX = Math.sin(t * 5.0) * 0.28 * t;
+      const px = cx + Math.cos(a) * rad + swayX;
+      const py = cy + t * height;
+      const pz = cz + Math.sin(a) * rad;
+      // Upward licking flame brush direction
+      const tx = -Math.sin(a) * 0.45 + Math.cos(t * 5.0) * 0.2;
+      const ty = 1.0;
+      const tz = Math.cos(a) * 0.45;
+      const hi = [0.09, 0.22, 0.24];
+      const lo = [0.02, 0.06, 0.10];
+      sc.add(px, py, pz, tx, ty, tz, Math.cos(a), 0.25, Math.sin(a),
+        randRange(0.7, 1.5), randRange(0.18, 0.34), hi, lo, 5, 255, 38);
+    }
+  }
+
+  // --- M. STONE ARCH BRIDGE OVER THE RIVER ---
+  const bridgeStrokes = N(7500);
+  for (let i = 0; i < bridgeStrokes; i++) {
+    const u = randRange(-6.2, 6.2); // along bridge span
+    const v = randRange(-2.5, 2.5); // bridge width
+    const arch = Math.cos(clamp(u / 6.2, -1, 1) * Math.PI * 0.5) * 1.45;
+    const baseH = getTerrainHeight(BRIDGE_X + 6.2, BRIDGE_Z) + 0.45;
+    const deckY = baseH + arch;
+
+    const isParapet = Math.abs(v) > 2.05;
+    const py = isParapet ? deckY + randRange(0, 0.85) : deckY - randRange(0, 0.45);
+    // Cut out arch opening underneath
+    const underArch = baseH - 0.6 + Math.cos(clamp(u / 4.2, -1, 1) * Math.PI * 0.5) * 1.65;
+    if (!isParapet && py < underArch && Math.abs(u) < 4.0) continue;
+
+    const px = BRIDGE_X + u;
+    const pz = BRIDGE_Z + v;
+    sc.add(px, py, pz, 1, -Math.sin(u * 0.25) * 0.25, 0, 0, 1, 0,
+      randRange(0.45, 0.9), randRange(0.18, 0.34), [0.36, 0.40, 0.50], [0.14, 0.16, 0.25], 0, 255, 36);
+  }
+
+  // --- N. ROCK CLIFF & CASCADING WATERFALL IN BACKGROUND ---
+  const wfCenterZ = -86.0;
+  const wfCenterX = getRiverX(wfCenterZ);
+  // Rugged rock cliff flanks
+  const cliffStrokes = N(24000);
+  for (let i = 0; i < cliffStrokes; i++) {
+    const ox = randRange(-38, 38);
+    if (Math.abs(ox) < 3.6) continue; // leave channel for waterfall
+    const oz = randRange(-18, 8);
+    const px = wfCenterX + ox;
+    const pz = wfCenterZ + oz;
+    const topH = getTerrainHeight(px, pz);
+    const py = randRange(0, topH);
+    sc.add(px, py, pz, 0.25, 1.0, 0.1, 0.1, 0.35, 0.92,
+      randRange(1.4, 3.2), randRange(0.45, 0.95), [0.22, 0.28, 0.44], [0.07, 0.10, 0.20], 0, 240, 46);
+  }
+
+  // Cascading waterfall & foamy plunge pool
+  const waterfallStrokes = N(11000);
+  for (let i = 0; i < waterfallStrokes; i++) {
+    const t = rand(); // 0 top .. 1 plunge pool
+    const ox = randRange(-3.5, 3.5);
+    const px = wfCenterX + ox;
+    const py = mix(22.5, -0.5, t);
+    const pz = wfCenterZ - 4.0 + Math.pow(t, 1.35) * 9.5 + randRange(-0.5, 0.5);
+    const isFoam = t > 0.85 || rand() > 0.65;
+    const hi = isFoam ? [0.76, 0.88, 1.0] : [0.34, 0.62, 0.94];
+    const lo = [0.12, 0.26, 0.56];
+    sc.add(px, py, pz, 0, -1, 0.35, 0, 0.3, 0.95,
+      randRange(1.1, 2.5), randRange(0.24, 0.52), hi, lo, 3, 255, 42);
+  }
+
+  // --- O. JUMPABLE PATH OBSTACLES (Wooden Fences, Stone Walls, Fallen Logs) ---
+  for (const ob of OBSTACLES) {
+    if (ob.kind === 'fence') {
+      // Two vertical posts + two horizontal wooden rails
+      for (const side of [-1.8, 1.8]) {
+        paintBox(ob.x + ob.nx * side, ob.y + 0.65, ob.z + ob.nz * side,
+          0.24, 1.3, 0.24, Math.atan2(ob.tx, ob.tz), [0.38, 0.30, 0.28], [0.15, 0.12, 0.14], 25);
+      }
+      for (const railH of [0.55, 1.02]) {
+        paintBox(ob.x, ob.y + railH, ob.z,
+          ob.width, 0.16, 0.16, Math.atan2(ob.tx, ob.tz), [0.44, 0.35, 0.30], [0.18, 0.14, 0.16], 25);
+      }
+    } else if (ob.kind === 'wall') {
+      // Low Provençal dry-stone wall across path
+      paintBox(ob.x, ob.y + 0.52, ob.z,
+        ob.width, 1.04, 0.55, Math.atan2(ob.tx, ob.tz), [0.38, 0.42, 0.52], [0.15, 0.17, 0.26], 28);
+    } else {
+      // Fallen tree log with bark texture
+      const logStrokes = N(650);
+      for (let i = 0; i < logStrokes; i++) {
+        const u = randRange(-ob.width * 0.5, ob.width * 0.5);
+        const a = rand() * Math.PI * 2;
+        const r = 0.38;
+        const px = ob.x + ob.nx * u + ob.tx * Math.cos(a) * r;
+        const py = ob.y + 0.38 + Math.sin(a) * r;
+        const pz = ob.z + ob.nz * u + ob.tz * Math.cos(a) * r;
+        sc.add(px, py, pz, ob.nx, 0, ob.nz, ob.tx * Math.cos(a), Math.sin(a), ob.tz * Math.cos(a),
+          randRange(0.45, 0.9), randRange(0.14, 0.26), [0.34, 0.26, 0.24], [0.12, 0.09, 0.11], 0, 255, 34);
+      }
+    }
+  }
+
+  return sc;
+}
+
+// ---------------------------------------------------------------------------
+// 7. Dynamic Stroke Generator (Real-Time Grass Ring, Windmill Sails, Horse & Rider)
+// ---------------------------------------------------------------------------
+class DynamicStrokeUpdater {
+  constructor(maxCount) {
+    this.sc = new StrokeCollector(maxCount);
+  }
+
+  update(time, camPos, horseState) {
+    const sc = this.sc;
+    sc.count = 0;
+
+    // 1. REAL-TIME FINE GRASS GENERATED AROUND THE CAMERA EVERY FRAME
+    // Quantize camera position onto a fine grid so grass blades stay anchored in world space
+    // while seamlessly recycling around the camera's moving frustum/vicinity.
+    const grassRadius = 26.0;
+    const step = 0.46;
+    const baseGX = Math.floor(camPos[0] / step) * step;
+    const baseGZ = Math.floor(camPos[2] / step) * step;
+    const windPhase = time * 1.9;
+
+    for (let gx = baseGX - grassRadius; gx <= baseGX + grassRadius; gx += step) {
+      for (let gz = baseGZ - grassRadius; gz <= baseGZ + grassRadius; gz += step) {
+        const dx = gx - camPos[0];
+        const dz = gz - camPos[2];
+        const dist = Math.hypot(dx, dz);
+        if (dist > grassRadius) continue;
+
+        // Deterministic jitter per world cell
+        const ix = Math.round(gx / step);
+        const iz = Math.round(gz / step);
+        const h1 = hash2(ix, iz);
+        const h2 = hash2(ix + 917, iz - 413);
+        const wx = gx + (h1 - 0.5) * step * 0.9;
+        const wz = gz + (h2 - 0.5) * step * 0.9;
+
+        // Don't grow grass on dirt road, river water, or bridge
+        if (distToPath(wx, wz) < 2.85) continue;
+        if (Math.abs(wx - getRiverX(wz)) < 4.5) continue;
+        if (Math.hypot(wx - BRIDGE_X, wz - BRIDGE_Z) < 6.5) continue;
+
+        const wy = getTerrainHeight(wx, wz);
+        const bladeH = 0.34 + h1 * 0.38;
+        const swayX = Math.sin(windPhase + wx * 0.35 + wz * 0.25) * 0.16 * bladeH;
+        const swayZ = Math.cos(windPhase * 0.8 + wz * 0.3) * 0.10 * bladeH;
+
+        const hi = h2 > 0.5 ? [0.18, 0.38, 0.34] : [0.14, 0.32, 0.38];
+        const lo = [0.05, 0.12, 0.18];
+        // Smoothly fade grass near outer edge of the 26m ring
+        const edgeKeep = dist < grassRadius * 0.72 ? 255 : Math.round((1.0 - (dist - grassRadius * 0.72) / (grassRadius * 0.28)) * 255);
+        if (edgeKeep < 12) continue;
+
+        sc.add(wx + swayX * 0.5, wy + bladeH * 0.48, wz + swayZ * 0.5,
+          swayX, 1.0, swayZ, 0.2, 0.96, 0.2,
+          bladeH, 0.055, hi, lo, 5, edgeKeep, 26);
+      }
+    }
+
+    // 2. TURNING WINDMILL SAILS
+    const wm = window.__windmillPos;
+    if (wm) {
+      const hubX = wm.x;
+      const hubY = wm.y + 6.9;
+      const hubZ = wm.z + 2.05;
+      const sailAngle = time * 0.65;
+      const hiSail = [0.46, 0.50, 0.62];
+      const loSail = [0.16, 0.19, 0.32];
+
+      for (let b = 0; b < 4; b++) {
+        const a = sailAngle + (b * Math.PI) * 0.5;
+        const bx = Math.cos(a), by = Math.sin(a);
+        const px = -by, py = bx; // perpendicular lattice width
+        // Main spar + lattice bars
+        for (let s = 0; s < 26; s++) {
+          const r = 0.3 + (s / 26) * 5.2;
+          sc.add(hubX + bx * r, hubY + by * r, hubZ,
+            bx, by, 0, 0, 0, 1, 0.45, 0.14, hiSail, loSail, 0, 255, 34);
+          if (s > 5 && s % 2 === 0) {
+            for (let w = -2; w <= 2; w++) {
+              const off = w * 0.22 + 0.18;
+              sc.add(hubX + bx * r + px * off, hubY + by * r + py * off, hubZ + 0.04,
+                px, py, 0, 0, 0, 1, 0.32, 0.09, [0.38, 0.43, 0.56], loSail, 0, 255, 30);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. ARTICULATED BROWN HORSE, SADDLE, REINS, RIDER IN BLUE CLOAK & HAT + LANTERN
+    this.emitHorseAndRider(time, horseState);
+  }
+
+  emitHorseAndRider(time, hs) {
+    const sc = this.sc;
+    const cosY = Math.cos(hs.yaw);
+    const sinY = Math.sin(hs.yaw);
+    const pitch = hs.pitch || 0;
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+
+    // Transform horse-local coordinates (x=right, y=up, z=forward) to world space
+    const toWorld = (lx, ly, lz) => {
+      // Pitch around X
+      const py = ly * cosP - lz * sinP;
+      const pz = ly * sinP + lz * cosP;
+      // Yaw around Y
+      return [
+        hs.x + lx * cosY + pz * sinY,
+        hs.y + py,
+        hs.z - lx * sinY + pz * cosY
+      ];
+    };
+
+    const dirToWorld = (lx, ly, lz) => {
+      const py = ly * cosP - lz * sinP;
+      const pz = ly * sinP + lz * cosP;
+      return [
+        lx * cosY + pz * sinY,
+        py,
+        -lx * sinY + pz * cosY
+      ];
+    };
+
+    // Helper to paint a volumetric capsule/limb segment from A to B in horse space
+    const paintLimb = (ax, ay, az, bx, by, bz, rA, rB, hi, lo, count, type = 0) => {
+      const vx = bx - ax, vy = by - ay, vz = bz - az;
+      const segLen = Math.hypot(vx, vy, vz) || 1;
+      const ux = vx / segLen, uy = vy / segLen, uz = vz / segLen;
+      // Orthonormal basis perpendicular to limb axis
+      let px = -uz, py = 0, pz = ux;
+      if (Math.hypot(px, py, pz) < 1e-3) { px = 1; py = 0; pz = 0; }
+      const pLen = Math.hypot(px, py, pz);
+      px /= pLen; pz /= pLen;
+      const qx = uy * pz - uz * py;
+      const qy = uz * px - ux * pz;
+      const qz = ux * py - uy * px;
+
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const ang = i * 2.3999632; // golden angle spiral for uniform coverage
+        const rad = mix(rA, rB, t);
+        const nxL = px * Math.cos(ang) + qx * Math.sin(ang);
+        const nyL = py * Math.cos(ang) + qy * Math.sin(ang);
+        const nzL = pz * Math.cos(ang) + qz * Math.sin(ang);
+
+        const lx = ax + vx * t + nxL * rad;
+        const ly = ay + vy * t + nyL * rad;
+        const lz = az + vz * t + nzL * rad;
+
+        const [wx, wy, wz] = toWorld(lx, ly, lz);
+        const [wdx, wdy, wdz] = dirToWorld(ux, uy, uz);
+        const [wnx, wny, wnz] = dirToWorld(nxL, nyL, nzL);
+        sc.add(wx, wy, wz, wdx, wdy, wdz, wnx, wny, wnz,
+          Math.max(0.24, segLen * 0.42), Math.max(0.09, rad * 0.65), hi, lo, type, 255, 36);
+      }
+    };
+
+    // Horse pigments (rich chestnut/bay brown)
+    const coatHi = [0.46, 0.27, 0.18];
+    const coatLo = [0.16, 0.08, 0.07];
+    const maneHi = [0.16, 0.11, 0.11];
+    const maneLo = [0.05, 0.04, 0.05];
+
+    const speedNorm = clamp(hs.speed / 13.5, 0, 1);
+    const gaitFreq = mix(4.2, 11.5, speedNorm);
+    const phase = hs.gaitPhase;
+    const bodyBob = hs.grounded ? Math.abs(Math.sin(phase)) * 0.08 * (0.3 + speedNorm) : 0.05;
+
+    // Torso (chest to croup)
+    paintLimb(0, 1.24 + bodyBob, -0.78, 0, 1.30 + bodyBob, 0.76, 0.34, 0.36, coatHi, coatLo, 420);
+    // Chest & shoulder muscle fullness
+    paintLimb(0, 1.20 + bodyBob, 0.45, 0, 1.26 + bodyBob, 0.88, 0.35, 0.26, coatHi, coatLo, 140);
+
+    // Neck & Head (nods subtly with gait)
+    const neckNod = Math.sin(phase * 2.0) * 0.05 * speedNorm;
+    const headX = 0, headY = 1.88 + bodyBob + neckNod, headZ = 1.22;
+    paintLimb(0, 1.34 + bodyBob, 0.74, headX, headY, headZ, 0.25, 0.16, coatHi, coatLo, 160);
+    // Muzzle / Head
+    const muzzleX = 0, muzzleY = 1.62 + bodyBob + neckNod, muzzleZ = 1.56;
+    paintLimb(headX, headY + 0.04, headZ - 0.04, muzzleX, muzzleY, muzzleZ, 0.16, 0.095, coatHi, coatLo, 120);
+    // Ears
+    paintLimb(-0.08, headY + 0.12, headZ - 0.02, -0.10, headY + 0.28, headZ + 0.02, 0.035, 0.015, coatHi, coatLo, 16);
+    paintLimb(0.08, headY + 0.12, headZ - 0.02, 0.10, headY + 0.28, headZ + 0.02, 0.035, 0.015, coatHi, coatLo, 16);
+
+    // Flowing Mane & Tail
+    paintLimb(0, 1.48 + bodyBob, 0.65, 0, 1.98 + bodyBob + neckNod, 1.12, 0.09, 0.07, maneHi, maneLo, 75);
+    const tailSwing = Math.sin(phase) * 0.18;
+    paintLimb(0, 1.34 + bodyBob, -0.82, tailSwing, 0.62, -1.25 - speedNorm * 0.22, 0.08, 0.13, maneHi, maneLo, 95);
+
+    // 4 Multi-Jointed Legs (Front-Left, Front-Right, Back-Left, Back-Right)
+    // Walk/Trot/Gallop phase offsets + Jump tuck
+    const legSpecs = [
+      { x: -0.20, z: 0.64, pOff: 0.0, front: true },
+      { x: 0.20, z: 0.64, pOff: speedNorm > 0.6 ? 0.55 : Math.PI, front: true },
+      { x: -0.21, z: -0.68, pOff: speedNorm > 0.6 ? Math.PI + 0.2 : Math.PI, front: false },
+      { x: 0.21, z: -0.68, pOff: speedNorm > 0.6 ? Math.PI + 0.75 : 0.0, front: false }
+    ];
+
+    for (const leg of legSpecs) {
+      let hipAng, kneeBend;
+      if (!hs.grounded) {
+        // Tuck legs cleanly while airborne jumping over obstacles
+        hipAng = leg.front ? 0.85 : -0.75;
+        kneeBend = leg.front ? 1.15 : 0.95;
+      } else {
+        const lp = phase + leg.pOff;
+        const amp = mix(0.28, 0.68, speedNorm);
+        hipAng = Math.sin(lp) * amp;
+        kneeBend = Math.max(0, Math.cos(lp - 0.4)) * mix(0.35, 0.95, speedNorm);
+      }
+
+      const hipX = leg.x, hipY = 1.08 + bodyBob, hipZ = leg.z;
+      const upperLen = 0.54;
+      const kneeX = hipX;
+      const kneeY = hipY - Math.cos(hipAng) * upperLen;
+      const kneeZ = hipZ + Math.sin(hipAng) * upperLen;
+
+      const lowerAng = hipAng - kneeBend;
+      const lowerLen = 0.54;
+      const hoofX = kneeX;
+      const hoofY = kneeY - Math.cos(lowerAng) * lowerLen;
+      const hoofZ = kneeZ + Math.sin(lowerAng) * lowerLen;
+
+      paintLimb(hipX, hipY, hipZ, kneeX, kneeY, kneeZ, 0.11, 0.075, coatHi, coatLo, 55);
+      paintLimb(kneeX, kneeY, kneeZ, hoofX, hoofY, hoofZ, 0.072, 0.055, coatHi, coatLo, 50);
+      // Hoof
+      paintLimb(hoofX, hoofY, hoofZ, hoofX, hoofY - 0.07, hoofZ + 0.02, 0.062, 0.068, maneHi, maneLo, 16);
+    }
+
+    // Leather Saddle & Stirrups
+    const saddleHi = [0.34, 0.18, 0.13];
+    const saddleLo = [0.12, 0.06, 0.06];
+    paintLimb(0, 1.56 + bodyBob, -0.18, 0, 1.55 + bodyBob, 0.18, 0.28, 0.26, saddleHi, saddleLo, 75);
+
+    // --- RIDER IN BLUE CLOAK & WIDE-BRIMMED HAT ---
+    const cloakHi = [0.16, 0.34, 0.72]; // Van Gogh cobalt-ultramarine cloak
+    const cloakLo = [0.05, 0.12, 0.34];
+    const hatHi = [0.22, 0.24, 0.36];
+    const hatLo = [0.08, 0.09, 0.18];
+
+    const hipRiderY = 1.64 + bodyBob;
+    const shoulderRiderY = 2.24 + bodyBob;
+    const riderLean = 0.12 + speedNorm * 0.18;
+
+    // Flowing Blue Cloak (billowing back slightly with speed)
+    const cloakStrokes = 240;
+    for (let i = 0; i < cloakStrokes; i++) {
+      const t = rand(); // 0 shoulders .. 1 hem
+      const ang = randRange(-Math.PI * 0.85, Math.PI * 0.85);
+      const rad = mix(0.18, 0.56, t);
+      const billow = -t * (0.28 + speedNorm * 0.45 + Math.sin(time * 6 + t * 4) * 0.06);
+      const lx = Math.sin(ang) * rad;
+      const ly = mix(shoulderRiderY, hipRiderY - 0.35, t);
+      const lz = Math.cos(ang) * rad * 0.75 - 0.05 + billow;
+
+      const [wx, wy, wz] = toWorld(lx, ly, lz);
+      const [wdx, wdy, wdz] = dirToWorld(Math.sin(ang) * 0.2, -1.0, -0.35);
+      const [wnx, wny, wnz] = dirToWorld(Math.sin(ang), 0.2, Math.cos(ang));
+      sc.add(wx, wy, wz, wdx, wdy, wdz, wnx, wny, wnz,
+        randRange(0.28, 0.48), randRange(0.10, 0.18), cloakHi, cloakLo, 0, 255, 34);
+    }
+
+    // Rider Legs gripping saddle
+    for (const side of [-0.26, 0.26]) {
+      paintLimb(side, hipRiderY, -0.02, side * 1.15, hipRiderY - 0.55, 0.14, 0.09, 0.065, [0.12, 0.16, 0.28], [0.04, 0.06, 0.14], 42);
+    }
+
+    // Rider Head & Wide-Brimmed Hat
+    const rHeadZ = riderLean * 0.4;
+    const rHeadY = shoulderRiderY + 0.22;
+    paintLimb(0, shoulderRiderY, rHeadZ * 0.5, 0, rHeadY + 0.08, rHeadZ, 0.11, 0.11, [0.58, 0.46, 0.40], [0.24, 0.18, 0.18], 45);
+    // Hat Crown
+    paintLimb(0, rHeadY + 0.08, rHeadZ, 0, rHeadY + 0.24, rHeadZ, 0.13, 0.11, hatHi, hatLo, 45);
+    // Wide Hat Brim
+    const brimStrokes = 85;
+    for (let i = 0; i < brimStrokes; i++) {
+      const a = (i / brimStrokes) * Math.PI * 2;
+      const r = 0.14 + (i % 3) * 0.065;
+      const [wx, wy, wz] = toWorld(Math.cos(a) * r, rHeadY + 0.09, rHeadZ + Math.sin(a) * r);
+      const [wdx, wdy, wdz] = dirToWorld(-Math.sin(a), 0, Math.cos(a));
+      const [wnx, wny, wnz] = dirToWorld(Math.cos(a) * 0.2, 0.98, Math.sin(a) * 0.2);
+      sc.add(wx, wy, wz, wdx, wdy, wdz, wnx, wny, wnz,
+        0.22, 0.09, hatHi, hatLo, 0, 255, 32);
+    }
+
+    // Left Arm holding Leather Reins to Horse's Bit
+    const lHand = [-0.18, shoulderRiderY - 0.24, 0.36];
+    paintLimb(-0.22, shoulderRiderY - 0.04, rHeadZ * 0.5, lHand[0], lHand[1], lHand[2], 0.075, 0.055, cloakHi, cloakLo, 36);
+    paintLimb(lHand[0], lHand[1], lHand[2], -0.10, muzzleY + 0.04, muzzleZ - 0.14, 0.018, 0.018, saddleHi, saddleLo, 28);
+    paintLimb(lHand[0] + 0.06, lHand[1], lHand[2], 0.10, muzzleY + 0.04, muzzleZ - 0.14, 0.018, 0.018, saddleHi, saddleLo, 28);
+
+    // Right Arm extended holding Glowing Warm Lantern
+    const rHand = [0.34, shoulderRiderY - 0.06, 0.42];
+    paintLimb(0.22, shoulderRiderY - 0.04, rHeadZ * 0.5, rHand[0], rHand[1], rHand[2], 0.075, 0.055, cloakHi, cloakLo, 36);
+
+    // Swinging Lantern Position (exported for real-time point light illumination!)
+    const swingZ = Math.sin(phase) * 0.08 * (0.4 + speedNorm);
+    const swingX = Math.cos(phase * 0.5) * 0.04;
+    const lanternLocal = [rHand[0] + swingX, rHand[1] - 0.22, rHand[2] + 0.08 + swingZ];
+    const lanternWorld = toWorld(lanternLocal[0], lanternLocal[1], lanternLocal[2]);
+    hs.lanternPos = lanternWorld;
+
+    // Lantern Glowing Core & Brass Frame (emissive type = 4)
+    paintLimb(lanternLocal[0], lanternLocal[1] - 0.09, lanternLocal[2],
+      lanternLocal[0], lanternLocal[1] + 0.09, lanternLocal[2],
+      0.085, 0.085, [1.0, 0.88, 0.36], [1.0, 0.62, 0.14], 48, 4);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Rapier3D Physics Integration with Seamless Built-In Fallback
+// ---------------------------------------------------------------------------
+class PhysicsController {
+  constructor() {
+    this.mode = 'Built-in';
+    this.rapier = null;
+    this.world = null;
+    this.body = null;
+    this.initRapierAsync();
+  }
+
+  async initRapierAsync() {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3200);
+      const RAPIER = await import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.12.0/+esm');
+      clearTimeout(timer);
+      await RAPIER.init();
+      this.rapier = RAPIER;
+      this.world = new RAPIER.World({ x: 0.0, y: -22.0, z: 0.0 });
+
+      const startPt = getPathPoint(0);
+      const startY = getTerrainHeight(startPt.x, startPt.z);
+      const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(startPt.x, startY + 0.2, startPt.z)
+        .setLinearDamping(0.5);
+      this.body = this.world.createRigidBody(bodyDesc);
+      const colliderDesc = RAPIER.ColliderDesc.ball(0.45);
+      this.world.createCollider(colliderDesc, this.body);
+      this.mode = 'Rapier3D';
+    } catch (_) {
+      // Offline / CDN blocked -> stay on clean built-in solver seamlessly
+      this.mode = 'Built-in';
+    }
+  }
+
+  step(dt, horseState, desiredVelX, desiredVelZ, jumpImpulse) {
+    const groundY = getTerrainHeight(horseState.x, horseState.z);
+
+    if (this.mode === 'Rapier3D' && this.world && this.body) {
+      const pos = this.body.translation();
+      let vy = this.body.linvel().y;
+
+      if (jumpImpulse > 0 && horseState.grounded) {
+        vy = jumpImpulse;
+        horseState.grounded = false;
+      }
+
+      this.body.setLinvel({ x: desiredVelX, y: vy, z: desiredVelZ }, true);
+      this.world.step();
+
+      const nextPos = this.body.translation();
+      const nextGroundY = getTerrainHeight(nextPos.x, nextPos.z);
+      let finalY = nextPos.y;
+      let finalVy = this.body.linvel().y;
+
+      if (finalY <= nextGroundY && finalVy <= 0) {
+        finalY = nextGroundY;
+        finalVy = 0;
+        horseState.grounded = true;
+        this.body.setTranslation({ x: nextPos.x, y: finalY, z: nextPos.z }, true);
+        this.body.setLinvel({ x: desiredVelX, y: 0, z: desiredVelZ }, true);
+      }
+
+      horseState.x = nextPos.x;
+      horseState.y = finalY;
+      horseState.z = nextPos.z;
+      horseState.vy = finalVy;
+    } else {
+      // Built-in deterministic rigid-body kinematics
+      if (jumpImpulse > 0 && horseState.grounded) {
+        horseState.vy = jumpImpulse;
+        horseState.grounded = false;
+      }
+      horseState.vy -= 22.0 * dt;
+      horseState.x += desiredVelX * dt;
+      horseState.z += desiredVelZ * dt;
+      horseState.y += horseState.vy * dt;
+
+      const nextGroundY = getTerrainHeight(horseState.x, horseState.z);
+      if (horseState.y <= nextGroundY && horseState.vy <= 0) {
+        horseState.y = nextGroundY;
+        horseState.vy = 0;
+        horseState.grounded = true;
+      }
+    }
+
+    // Smooth pitch alignment with terrain slope or jump arc
+    const aheadX = horseState.x + Math.sin(horseState.yaw) * 1.1;
+    const aheadZ = horseState.z + Math.cos(horseState.yaw) * 1.1;
+    const slopePitch = horseState.grounded
+      ? Math.atan2(getTerrainHeight(aheadX, aheadZ) - horseState.y, 1.1)
+      : clamp(horseState.vy * 0.045, -0.45, 0.45);
+    horseState.pitch = mix(horseState.pitch || 0, -slopePitch, clamp(dt * 10, 0, 1));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 9. WebGL2 Shaders (Mountain Silhouettes + Instanced Impasto Brush Strokes)
+// ---------------------------------------------------------------------------
+const SILHOUETTE_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+uniform mat4 uViewProj;
+void main() {
+  gl_Position = uViewProj * vec4(aPos, 1.0);
+}
+`;
+
+const SILHOUETTE_FS = `#version 300 es
+precision highp float;
+uniform vec3 uColor;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(uColor, 1.0);
+}
+`;
+
+const STROKE_VS = `#version 300 es
+precision highp float;
+
+// Unit quad corner (-0.5..+0.5)
+layout(location = 0) in vec2 aQuad;
+
+// Per-instance brush stroke attributes
+layout(location = 1) in vec3 aPos;
+layout(location = 2) in vec3 aDir;
+layout(location = 3) in vec3 aNorm;
+layout(location = 4) in vec2 aSize;
+layout(location = 5) in uint aColHi;
+layout(location = 6) in uint aColLo;
+layout(location = 7) in uint aMeta;
+
+uniform mat4 uViewProj;
+uniform vec3 uCamPos;
+uniform vec2 uViewport;
+uniform float uTime;
+uniform float uDensityBudget; // 0..1 global stroke keep ratio
+
+out vec2 vUv;
+flat out vec3 vColHi;
+flat out vec3 vColLo;
+flat out float vSeed;
+flat out uint vType;
+flat out float vAlpha;
+out vec3 vWorldPos;
+out vec3 vNorm;
+out vec3 vTangent;
+
+vec3 unpackRGB(uint c) {
+  return vec3(
+    float(c & 255u),
+    float((c >> 8u) & 255u),
+    float((c >> 16u) & 255u)
+  ) / 255.0;
+}
+
+void main() {
+  uint seedU = aMeta & 255u;
+  uint typeU = (aMeta >> 8u) & 255u;
+  uint lodKeepU = (aMeta >> 16u) & 255u;
+  uint maxPxU = (aMeta >> 24u) & 255u;
+
+  float seed = float(seedU) / 255.0;
+  float lodKeep = float(lodKeepU) / 255.0;
+  float maxPx = float(maxPxU);
+
+  // Global density thinning check
+  if (seed > lodKeep * uDensityBudget) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  vec3 pos = aPos;
+  vec3 dir = normalize(aDir);
+  vec3 norm = normalize(aNorm);
+
+  // Subtle flowing animation for sky currents (type 1) & river/waterfall ripples (type 3)
+  if (typeU == 1u) {
+    float wave = sin(uTime * 0.45 + seed * 6.2831 + pos.y * 0.04) * 2.2;
+    pos += dir * wave;
+  } else if (typeU == 3u) {
+    float flow = fract(uTime * 0.55 + seed) - 0.5;
+    pos += dir * (flow * aSize.x * 1.35);
+  }
+
+  vec3 toCam = uCamPos - pos;
+  float dist = length(toCam);
+
+  // Continuous distance thinning & smooth fade-out (never pops in suddenly)
+  float keepProb = 1.0;
+  float distScale = 1.0;
+  float fadeAlpha = 1.0;
+
+  if (typeU == 0u || typeU == 3u || typeU == 5u) {
+    // World terrain/props: strokes become fewer & larger in distance, then shrink & fade
+    float midDist = smoothstep(32.0, 145.0, dist);
+    keepProb = mix(1.0, 0.24, midDist);
+    distScale = mix(1.0, 2.35, midDist);
+
+    float farFade = smoothstep(145.0, 295.0, dist);
+    distScale *= (1.0 - farFade * 0.78);
+    fadeAlpha = 1.0 - farFade;
+  } else if (typeU == 1u || typeU == 2u) {
+    // Sky & celestial halos: subtle breathing alpha
+    fadeAlpha = 0.94;
+  }
+
+  // Deterministic per-stroke hash for smooth continuous thinning
+  float thinHash = fract(seed * 17.31 + float(gl_InstanceID % 997) * 0.001003);
+  if (thinHash > keepProb || fadeAlpha <= 0.02) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  // Build billboard-assisted brush orientation aligned with 3D stroke direction
+  vec3 viewDir = toCam / max(dist, 0.001);
+  vec3 side = cross(viewDir, dir);
+  float sideLen = length(side);
+  if (sideLen < 0.05) {
+    side = cross(norm, dir);
+    sideLen = max(length(side), 0.001);
+  }
+  side /= sideLen;
+
+  // Clip-space center projection to enforce screen-space min/max pixel limits
+  vec4 clipCenter = uViewProj * vec4(pos, 1.0);
+  if (clipCenter.w <= 0.05) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  float worldLen = aSize.x * distScale;
+  float worldWid = aSize.y * distScale;
+
+  // Convert world size to approximate screen pixel size
+  float pxPerMeter = (uViewport.y * 0.85) / clipCenter.w;
+  float pxLen = worldLen * pxPerMeter;
+  float pxWid = worldWid * pxPerMeter;
+
+  // Enforce lower & upper screen-space stroke size limits
+  float minLenPx = (typeU == 5u) ? 2.2 : 3.2;
+  float minWidPx = (typeU == 5u) ? 1.1 : 1.5;
+  float clampedLenPx = clamp(pxLen, minLenPx, maxPx);
+  float clampedWidPx = clamp(pxWid, minWidPx, maxPx * 0.48);
+
+  float finalLen = clampedLenPx / max(pxPerMeter, 0.0001);
+  float finalWid = clampedWidPx / max(pxPerMeter, 0.0001);
+
+  vec3 worldOffset = dir * (aQuad.x * finalLen) + side * (aQuad.y * finalWid);
+  vec3 finalWorldPos = pos + worldOffset;
+
+  vec4 clipPos = uViewProj * vec4(finalWorldPos, 1.0);
+
+  // Distance-proportional front-to-back depth spacing to prevent z-fighting when turning
+  float layerOrder = (seed - 0.5) * 0.0018 * clamp(dist * 0.035, 0.15, 2.5);
+  clipPos.z += layerOrder * clipPos.w;
+
+  gl_Position = clipPos;
+  vUv = aQuad + 0.5;
+  vColHi = unpackRGB(aColHi);
+  vColLo = unpackRGB(aColLo);
+  vSeed = seed;
+  vType = typeU;
+  vAlpha = fadeAlpha;
+  vWorldPos = finalWorldPos;
+  vNorm = norm;
+  vTangent = dir;
+}
+`;
+
+const STROKE_FS = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+flat in vec3 vColHi;
+flat in vec3 vColLo;
+flat in float vSeed;
+flat in uint vType;
+flat in float vAlpha;
+in vec3 vWorldPos;
+in vec3 vNorm;
+in vec3 vTangent;
+
+uniform vec3 uMoonDir;
+uniform vec3 uLanternPos;
+uniform vec3 uCottagePos;
+uniform vec3 uVillagePos;
+uniform vec3 uCamPos;
+
+out vec4 fragColor;
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  // 1. Tapered oil-paint brush shape with organic bristle ends
+  float u = vUv.x; // 0..1 along stroke
+  float v = vUv.y; // 0..1 across bristles
+
+  // Fixed number of parallel bristles (16 bristles per stroke)
+  const float NUM_BRISTLES = 16.0;
+  float bristleCoord = v * NUM_BRISTLES;
+  float bristleId = floor(bristleCoord);
+  float bristleFrac = fract(bristleCoord);
+
+  // Per-bristle length jitter so ends look hand-painted with thick oil bristles
+  float bRand = hash12(vec2(bristleId, vSeed * 127.0));
+  float startTaper = 0.06 + bRand * 0.10;
+  float endTaper = 0.94 - hash12(vec2(bristleId + 19.0, vSeed * 73.0)) * 0.12;
+
+  float tipMask = smoothstep(0.0, startTaper, u) * (1.0 - smoothstep(endTaper, 1.0, u));
+  // Soft rounded brush sides
+  float edgeWidth = mix(0.24, 0.04, tipMask);
+  float sideMask = smoothstep(0.0, edgeWidth, v) * (1.0 - smoothstep(1.0 - edgeWidth, 1.0, v));
+
+  // Bristle ridge profile (thick raised paint ridge + recessed groove)
+  float ridge = sin(bristleFrac * 3.14159265);
+  float bristleGroove = mix(0.45, 1.0, ridge);
+
+  float paintAlpha = tipMask * sideMask * vAlpha;
+  if (paintAlpha < 0.14) discard;
+
+  // 2. Impasto Normal Relief & Lighting
+  vec3 N = normalize(vNorm);
+  vec3 T = normalize(vTangent);
+  vec3 B = normalize(cross(N, T));
+
+  // Ridge slope across bristles + paint blob buildup at stroke tip
+  float dRidge = cos(bristleFrac * 3.14159265) * 0.42;
+  float dTip = (0.5 - u) * 0.25;
+  vec3 impastoN = normalize(N + B * dRidge + T * dTip);
+
+  // Sky & Emissive strokes self-illuminate with rich bristle relief
+  if (vType == 1u || vType == 2u || vType == 4u) {
+    float impastoShade = 0.78 + 0.28 * ridge + (0.5 - v) * 0.12;
+    vec3 pigmentJitter = (vec3(
+      hash12(vec2(vSeed * 31.0, 1.0)),
+      hash12(vec2(vSeed * 47.0, 2.0)),
+      hash12(vec2(vSeed * 61.0, 3.0))
+    ) - 0.5) * 0.065;
+
+    float blendT = clamp(0.45 + 0.45 * ridge + (bRand - 0.5) * 0.25, 0.0, 1.0);
+    vec3 col = mix(vColLo, vColHi, blendT) * impastoShade + pigmentJitter;
+    fragColor = vec4(clamp(col, 0.0, 1.25), 1.0);
+    return;
+  }
+
+  // 3. World Lighting: Cool Desaturated Moonlight vs. Warm Lamp Point Lights
+  float moonNdotL = clamp(dot(impastoN, uMoonDir) * 0.55 + 0.45, 0.0, 1.0);
+
+  // Warm point lights: Rider's Lantern, Cottage Windows, Village Lamps
+  vec3 toLantern = uLanternPos - vWorldPos;
+  float dLantern = length(toLantern);
+  float attLantern = 1.0 / (1.0 + 0.055 * dLantern + 0.018 * dLantern * dLantern);
+  float diffLantern = max(dot(impastoN, toLantern / max(dLantern, 0.01)), 0.15) * attLantern * 1.85;
+
+  vec3 toCottage = uCottagePos - vWorldPos;
+  float dCottage = length(toCottage);
+  float attCottage = 1.0 / (1.0 + 0.06 * dCottage + 0.014 * dCottage * dCottage);
+  float diffCottage = max(dot(impastoN, toCottage / max(dCottage, 0.01)), 0.15) * attCottage * 1.45;
+
+  vec3 toVillage = uVillagePos - vWorldPos;
+  float dVillage = length(toVillage);
+  float attVillage = 1.0 / (1.0 + 0.04 * dVillage + 0.008 * dVillage * dVillage);
+  float diffVillage = max(dot(impastoN, toVillage / max(dVillage, 0.01)), 0.15) * attVillage * 1.35;
+
+  float warmLight = clamp(diffLantern + diffCottage + diffVillage, 0.0, 1.5);
+
+  // Pick highlight vs shadow paint color based on surface illumination + bristle relief
+  float totalIllum = clamp(moonNdotL * 0.85 + warmLight * 0.75 + (ridge - 0.5) * 0.18, 0.0, 1.0);
+  vec3 basePaint = mix(vColLo, vColHi, totalIllum);
+
+  // Under moonlight alone, surfaces remain cool, bluish, and desaturated;
+  // areas lit by lamps shift richly into warm golden-amber impasto!
+  float luma = dot(basePaint, vec3(0.299, 0.587, 0.114));
+  vec3 coolMoonTint = mix(vec3(luma), basePaint, 0.72) * vec3(0.84, 0.94, 1.16);
+  vec3 warmLampTint = basePaint * vec3(1.38, 1.08, 0.62) + vec3(0.24, 0.14, 0.03) * warmLight;
+
+  float warmBlend = smoothstep(0.06, 0.68, warmLight);
+  vec3 litColor = mix(coolMoonTint, warmLampTint, warmBlend);
+
+  // Impasto specular sheen along thick oil ridges
+  vec3 V = normalize(uCamPos - vWorldPos);
+  vec3 H = normalize(uMoonDir + V);
+  float spec = pow(max(dot(impastoN, H), 0.0), 22.0) * 0.16 * bristleGroove;
+  litColor += vec3(0.65, 0.78, 1.0) * spec * (1.0 - warmBlend * 0.5);
+
+  // Subtle deterministic per-stroke pigment variation
+  vec3 pigmentVar = (vec3(
+    hash12(vec2(vSeed * 19.0, 4.0)),
+    hash12(vec2(vSeed * 37.0, 5.0)),
+    hash12(vec2(vSeed * 53.0, 6.0))
+  ) - 0.5) * 0.055;
+
+  vec3 finalRGB = clamp(litColor * mix(0.86, 1.12, bristleGroove) + pigmentVar, 0.0, 1.15);
+  fragColor = vec4(finalRGB, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------
+// 10. WebGL2 Engine Setup & Mountain Silhouette Builder
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl2', {
+  antialias: false,
+  powerPreference: 'high-performance',
+  alpha: false,
+  depth: true
+});
+
+if (!gl) {
+  document.getElementById('loader-text').textContent = 'WebGL2 Not Supported';
+  document.getElementById('loader-sub').textContent = 'Please open in a modern browser with WebGL2 enabled.';
+  throw new Error('WebGL2 unavailable');
+}
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s));
+    throw new Error('Shader compilation failed');
+  }
+  return s;
+}
+
+function createProgram(vsSrc, fsSrc) {
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(prog));
+    throw new Error('Program link failed');
+  }
+  return prog;
+}
+
+const silProg = createProgram(SILHOUETTE_VS, SILHOUETTE_FS);
+const strokeProg = createProgram(STROKE_VS, STROKE_FS);
+
+// Build solid silhouette skirts beneath the 3 mountain layers
+function createMountainSilhouettes() {
+  const layers = [
+    { dist: 170, color: [0.035, 0.065, 0.16] },
+    { dist: 230, color: [0.05, 0.09, 0.21] },
+    { dist: 295, color: [0.07, 0.12, 0.27] }
+  ];
+  const segs = 256;
+
+  return layers.map((cfg, idx) => {
+    const verts = new Float32Array((segs + 1) * 2 * 3);
+    let ptr = 0;
+    for (let i = 0; i <= segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      // Slightly tuck silhouette 1.8m below outer stroke crest so brush strokes feather the skyline
+      const ridgeH = window.__getMountainLayerHeight(idx, ang) - 1.8;
+      const cx = Math.cos(ang) * cfg.dist;
+      const cz = Math.sin(ang) * cfg.dist;
+      verts[ptr++] = cx; verts[ptr++] = -25.0; verts[ptr++] = cz;
+      verts[ptr++] = cx; verts[ptr++] = ridgeH; verts[ptr++] = cz;
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    return { vao, count: (segs + 1) * 2, color: cfg.color };
+  });
+}
+
+function setupStrokeVAO(quadVBO, instanceVBO) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  // Location 0: Unit Quad
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  // Per-instance attributes (stride = 56 bytes)
+  gl.bindBuffer(gl.ARRAY_BUFFER, instanceVBO);
+  const stride = FLOATS_PER_STROKE * 4;
+
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 0);
+  gl.vertexAttribDivisor(1, 1);
+
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 12);
+  gl.vertexAttribDivisor(2, 1);
+
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3, 3, gl.FLOAT, false, stride, 24);
+  gl.vertexAttribDivisor(3, 1);
+
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride, 36);
+  gl.vertexAttribDivisor(4, 1);
+
+  gl.enableVertexAttribArray(5);
+  gl.vertexAttribIPointer(5, 1, gl.UNSIGNED_INT, stride, 44);
+  gl.vertexAttribDivisor(5, 1);
+
+  gl.enableVertexAttribArray(6);
+  gl.vertexAttribIPointer(6, 1, gl.UNSIGNED_INT, stride, 48);
+  gl.vertexAttribDivisor(6, 1);
+
+  gl.enableVertexAttribArray(7);
+  gl.vertexAttribIPointer(7, 1, gl.UNSIGNED_INT, stride, 52);
+  gl.vertexAttribDivisor(7, 1);
+
+  gl.bindVertexArray(null);
+  return vao;
+}
+
+// ---------------------------------------------------------------------------
+// 11. Matrix Math (Perspective & LookAt)
+// ---------------------------------------------------------------------------
+function mat4Perspective(fovRad, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovRad * 0.5);
+  const nf = 1.0 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+}
+
+function mat4LookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let len = Math.hypot(zx, zy, zz) || 1;
+  zx /= len; zy /= len; zz /= len;
+
+  let xx = up[1] * zz - up[2] * zy;
+  let xy = up[2] * zx - up[0] * zz;
+  let xz = up[0] * zy - up[1] * zx;
+  len = Math.hypot(xx, xy, xz) || 1;
+  xx /= len; xy /= len; xz /= len;
+
+  const yx = zy * xz - zz * xy;
+  const yy = zz * xx - zx * xz;
+  const yz = zx * xy - zy * xx;
+
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+    -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+    1
+  ]);
+}
+
+function mat4Multiply(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c * 4 + r] =
+        a[0 * 4 + r] * b[c * 4 + 0] +
+        a[1 * 4 + r] * b[c * 4 + 1] +
+        a[2 * 4 + r] * b[c * 4 + 2] +
+        a[3 * 4 + r] * b[c * 4 + 3];
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 12. Controls, Camera & Interactive State
+// ---------------------------------------------------------------------------
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+const DENSITY_PRESETS = [
+  { name: 'Mobile', staticMax: 420000, budget: 0.95 },
+  { name: 'High',   staticMax: 780000, budget: 0.85 },
+  { name: 'Ultra',  staticMax: 1020000, budget: 1.0 }
+];
+let currentPresetIdx = isMobile ? 0 : 2;
+
+const state = {
+  autopilot: true,
+  cameraTour: false,
+  resolutionScale: 1.0,
+  camYaw: 0.55,
+  camPitch: 0.24,
+  camDist: 10.5,
+  keys: {},
+  joyX: 0,
+  joyY: 0,
+  jumpRequested: false
+};
+
+// Initialize horse & rider at start of circular path
+const startPt = getPathPoint(0);
+const startTang = getPathTangent(0);
+const horseState = {
+  pathAngle: 0.0,
+  x: startPt.x,
+  y: getTerrainHeight(startPt.x, startPt.z),
+  z: startPt.z,
+  yaw: Math.atan2(startTang.x, startTang.z),
+  pitch: 0,
+  vy: 0,
+  speed: 6.2,
+  grounded: true,
+  gaitPhase: 0,
+  lanternPos: [startPt.x, startPt.y + 2.2, startPt.z]
+};
+
+// HUD Buttons
+const btnAuto = document.getElementById('btn-auto');
+const btnTour = document.getElementById('btn-tour');
+const btnDensity = document.getElementById('btn-density');
+
+function syncHudButtons() {
+  btnAuto.classList.toggle('active', state.autopilot);
+  btnTour.classList.toggle('active', state.cameraTour);
+  btnDensity.textContent = `Density: ${DENSITY_PRESETS[currentPresetIdx].name}`;
+}
+syncHudButtons();
+
+btnAuto.addEventListener('click', () => {
+  state.autopilot = !state.autopilot;
+  syncHudButtons();
+});
+
+btnTour.addEventListener('click', () => {
+  state.cameraTour = !state.cameraTour;
+  syncHudButtons();
+});
+
+btnDensity.addEventListener('click', () => {
+  currentPresetIdx = (currentPresetIdx + 1) % DENSITY_PRESETS.length;
+  // If switching above initial allocation, adjust budget smoothly
+  syncHudButtons();
+});
+
+// Keyboard Listeners
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  state.keys[code] = true;
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    if (state.autopilot) {
+      state.autopilot = false;
+      syncHudButtons();
+    }
+  }
+  if (code === 'Space') {
+    e.preventDefault();
+    state.jumpRequested = true;
+  }
+});
+window.addEventListener('keyup', (e) => {
+  state.keys[e.code] = false;
+});
+
+// Mouse Drag Orbit & Wheel Zoom
+let isDragging = false;
+let lastMouseX = 0, lastMouseY = 0;
+
+canvas.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  if (state.cameraTour) {
+    state.cameraTour = false;
+    syncHudButtons();
+  }
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastMouseX;
+  const dy = e.clientY - lastMouseY;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  state.camYaw -= dx * 0.0065;
+  state.camPitch = clamp(state.camPitch + dy * 0.0055, -0.15, 1.15);
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  state.camDist = clamp(state.camDist + e.deltaY * 0.01, 4.2, 34.0);
+}, { passive: false });
+
+// Touch Controls (Single-finger orbit + Two-finger pinch zoom)
+let activeTouches = new Map();
+let lastPinchDist = null;
+
+canvas.addEventListener('touchstart', (e) => {
+  for (const t of e.changedTouches) {
+    activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  }
+  if (activeTouches.size === 2) {
+    const pts = Array.from(activeTouches.values());
+    lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+  if (state.cameraTour) {
+    state.cameraTour = false;
+    syncHudButtons();
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (activeTouches.size === 1) {
+    const t = e.changedTouches[0];
+    const prev = activeTouches.get(t.identifier);
+    if (prev) {
+      state.camYaw -= (t.clientX - prev.x) * 0.0075;
+      state.camPitch = clamp(state.camPitch + (t.clientY - prev.y) * 0.0065, -0.15, 1.15);
+      activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+  } else if (activeTouches.size >= 2) {
+    for (const t of e.changedTouches) {
+      if (activeTouches.has(t.identifier)) {
+        activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+    }
+    const pts = Array.from(activeTouches.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (lastPinchDist != null) {
+      state.camDist = clamp(state.camDist - (dist - lastPinchDist) * 0.04, 4.2, 34.0);
+    }
+    lastPinchDist = dist;
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    activeTouches.delete(t.identifier);
+  }
+  if (activeTouches.size < 2) lastPinchDist = null;
+});
+
+// Virtual Joystick (Bottom-Left) & Jump Button (Bottom-Right)
+const joyZone = document.getElementById('joystick-zone');
+const joyKnob = document.getElementById('joystick-knob');
+const jumpBtn = document.getElementById('jump-btn');
+let joyTouchId = null;
+
+joyZone.addEventListener('touchstart', (e) => {
+  e.stopPropagation();
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  if (state.autopilot) {
+    state.autopilot = false;
+    syncHudButtons();
+  }
+  updateJoystick(t.clientX, t.clientY);
+}, { passive: false });
+
+joyZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      updateJoystick(t.clientX, t.clientY);
+    }
+  }
+}, { passive: false });
+
+joyZone.addEventListener('touchend', (e) => {
+  e.stopPropagation();
+  joyTouchId = null;
+  state.joyX = 0;
+  state.joyY = 0;
+  joyKnob.style.transform = 'translate(0px, 0px)';
+});
+
+function updateJoystick(cx, cy) {
+  const rect = joyZone.getBoundingClientRect();
+  const centerX = rect.left + rect.width * 0.5;
+  const centerY = rect.top + rect.height * 0.5;
+  const maxR = rect.width * 0.36;
+  let dx = cx - centerX;
+  let dy = cy - centerY;
+  const len = Math.hypot(dx, dy);
+  if (len > maxR) {
+    dx = (dx / len) * maxR;
+    dy = (dy / len) * maxR;
+  }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  state.joyX = dx / maxR;
+  state.joyY = -dy / maxR;
+}
+
+jumpBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  state.jumpRequested = true;
+}, { passive: false });
+jumpBtn.addEventListener('click', () => {
+  state.jumpRequested = true;
+});
+
+// ---------------------------------------------------------------------------
+// 13. Initialization & Main Real-Time Render Loop
+// ---------------------------------------------------------------------------
+async function bootstrap() {
+  // Allocate maximum stroke budget so user can toggle High / Ultra / Mobile instantaneously
+  const initialStaticMax = isMobile ? 450000 : 1020000;
+  const staticCollector = generateStaticWorldStrokes(initialStaticMax);
+  const dynamicUpdater = new DynamicStrokeUpdater(isMobile ? 48000 : 95000);
+  const physics = new PhysicsController();
+
+  // Create Mountain Silhouettes
+  const silhouettes = createMountainSilhouettes();
+
+  // Quad Geometry
+  const quadVerts = new Float32Array([
+    -0.5, -0.5,
+     0.5, -0.5,
+    -0.5,  0.5,
+     0.5,  0.5
+  ]);
+  const quadVBO = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
+  gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+
+  // Static World Stroke VBO
+  const staticVBO = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, staticVBO);
+  gl.bufferData(gl.ARRAY_BUFFER, staticCollector.f32.subarray(0, staticCollector.count * FLOATS_PER_STROKE), gl.STATIC_DRAW);
+  const staticVAO = setupStrokeVAO(quadVBO, staticVBO);
+
+  // Dynamic Stroke VBO
+  const dynamicVBO = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynamicVBO);
+  gl.bufferData(gl.ARRAY_BUFFER, dynamicUpdater.sc.f32.byteLength, gl.DYNAMIC_DRAW);
+  const dynamicVAO = setupStrokeVAO(quadVBO, dynamicVBO);
+
+  // Uniform Locations
+  const uSilViewProj = gl.getUniformLocation(silProg, 'uViewProj');
+  const uSilColor = gl.getUniformLocation(silProg, 'uColor');
+
+  const uViewProj = gl.getUniformLocation(strokeProg, 'uViewProj');
+  const uCamPos = gl.getUniformLocation(strokeProg, 'uCamPos');
+  const uViewport = gl.getUniformLocation(strokeProg, 'uViewport');
+  const uTime = gl.getUniformLocation(strokeProg, 'uTime');
+  const uDensityBudget = gl.getUniformLocation(strokeProg, 'uDensityBudget');
+  const uMoonDir = gl.getUniformLocation(strokeProg, 'uMoonDir');
+  const uLanternPos = gl.getUniformLocation(strokeProg, 'uLanternPos');
+  const uCottagePos = gl.getUniformLocation(strokeProg, 'uCottagePos');
+  const uVillagePos = gl.getUniformLocation(strokeProg, 'uVillagePos');
+
+  // Hide loading overlay
+  const loader = document.getElementById('loader');
+  loader.classList.add('hidden');
+
+  // Adaptive Resolution & FPS Tracking
+  let lastTime = performance.now();
+  let frameCounter = 0;
+  let fpsAccumTime = 0;
+  let currentFps = 60;
+
+  const statStrokesEl = document.getElementById('stat-strokes');
+  const statFpsEl = document.getElementById('stat-fps');
+  const statResEl = document.getElementById('stat-res');
+  const statPhysEl = document.getElementById('stat-phys');
+
+  function resizeCanvasIfNeeded() {
+    const dpr = window.devicePixelRatio || 1;
+    const targetW = Math.max(320, Math.round(window.innerWidth * dpr * state.resolutionScale));
+    const targetH = Math.max(240, Math.round(window.innerHeight * dpr * state.resolutionScale));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      gl.viewport(0, 0, targetW, targetH);
+    }
+  }
+
+  function updateHorseLogic(dt) {
+    let jumpImpulse = 0;
+    if (state.jumpRequested) {
+      jumpImpulse = 9.4;
+      state.jumpRequested = false;
+    }
+
+    if (state.autopilot) {
+      // Advance along circular path smoothly
+      const lookAheadAngle = horseState.pathAngle + 0.14;
+      const targetPt = getPathPoint(lookAheadAngle);
+      const dx = targetPt.x - horseState.x;
+      const dz = targetPt.z - horseState.z;
+      const desiredYaw = Math.atan2(dx, dz);
+
+      // Smooth angular steering
+      let yawDiff = desiredYaw - horseState.yaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      horseState.yaw += yawDiff * clamp(dt * 4.5, 0, 1);
+
+      // Update nearest pathAngle
+      horseState.pathAngle = Math.atan2(horseState.z, horseState.x);
+
+      // Gentle scenic trot/canter pace
+      const targetSpeed = 6.8;
+      horseState.speed = mix(horseState.speed, targetSpeed, clamp(dt * 3.0, 0, 1));
+
+      // Automatically detect upcoming fences, stone walls, or fallen logs and jump cleanly!
+      if (horseState.grounded) {
+        const fwdX = Math.sin(horseState.yaw);
+        const fwdZ = Math.cos(horseState.yaw);
+        for (const ob of OBSTACLES) {
+          const ox = ob.x - horseState.x;
+          const oz = ob.z - horseState.z;
+          const dist = Math.hypot(ox, oz);
+          const forwardDot = ox * fwdX + oz * fwdZ;
+          if (forwardDot > 2.2 && forwardDot < 4.4 && dist < 4.8) {
+            jumpImpulse = 9.6;
+            break;
+          }
+        }
+      }
+    } else {
+      // Manual Rider Controls (WASD / Arrows / Virtual Joystick)
+      let throttle = 0;
+      let turn = 0;
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) throttle += 1;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) throttle -= 0.6;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) turn += 1;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) turn -= 1;
+
+      if (Math.abs(state.joyX) > 0.05 || Math.abs(state.joyY) > 0.05) {
+        throttle += state.joyY;
+        turn -= state.joyX;
+      }
+
+      const isGallop = state.keys['ShiftLeft'] || state.keys['ShiftRight'];
+      const maxSpeed = isGallop ? 13.5 : 7.8;
+
+      horseState.yaw += turn * 2.1 * dt;
+      const targetSpeed = clamp(throttle, -0.5, 1.0) * maxSpeed;
+      horseState.speed = mix(horseState.speed, targetSpeed, clamp(dt * 5.0, 0, 1));
+    }
+
+    const vx = Math.sin(horseState.yaw) * horseState.speed;
+    const vz = Math.cos(horseState.yaw) * horseState.speed;
+    physics.step(dt, horseState, vx, vz, jumpImpulse);
+
+    // Advance leg gait cycle proportional to ground speed
+    const speedNorm = clamp(Math.abs(horseState.speed) / 13.5, 0, 1);
+    const gaitRate = mix(3.8, 12.2, speedNorm);
+    if (Math.abs(horseState.speed) > 0.25) {
+      horseState.gaitPhase += gaitRate * dt;
+    }
+  }
+
+  function renderFrame(now) {
+    const dt = Math.min(0.05, (now - lastTime) * 0.001);
+    lastTime = now;
+    const elapsed = now * 0.001;
+
+    // Adaptive Resolution Scaling based on rolling FPS
+    frameCounter++;
+    fpsAccumTime += dt;
+    if (fpsAccumTime >= 0.75) {
+      currentFps = Math.round(frameCounter / fpsAccumTime);
+      frameCounter = 0;
+      fpsAccumTime = 0;
+
+      if (currentFps < 28 && state.resolutionScale > 0.55) {
+        state.resolutionScale = Math.max(0.55, +(state.resolutionScale - 0.1).toFixed(2));
+      } else if (currentFps > 52 && state.resolutionScale < 1.0) {
+        state.resolutionScale = Math.min(1.0, +(state.resolutionScale + 0.05).toFixed(2));
+      }
+
+      const activeStatic = Math.round(staticCollector.count * DENSITY_PRESETS[currentPresetIdx].budget);
+      const totalActive = activeStatic + dynamicUpdater.sc.count;
+      statStrokesEl.textContent = `Strokes: ${(totalActive / 1000).toFixed(0)}k`;
+      statFpsEl.textContent = `FPS: ${currentFps}`;
+      statResEl.textContent = `Scale: ${Math.round(state.resolutionScale * 100)}%`;
+      statPhysEl.textContent = `Physics: ${physics.mode}`;
+    }
+
+    resizeCanvasIfNeeded();
+    updateHorseLogic(dt);
+
+    // Compute Camera Position & Target
+    let camPos, camTarget;
+    if (state.cameraTour) {
+      // Panoramic Fly-Through Camera Tour across the entire Starry Night valley
+      const tourT = elapsed * 0.14;
+      const tourR = 68.0 + Math.sin(tourT * 1.7) * 18.0;
+      camPos = [
+        Math.cos(tourT) * tourR,
+        16.0 + Math.sin(tourT * 2.1) * 7.5,
+        Math.sin(tourT) * tourR
+      ];
+      // Sweep gaze smoothly between the horse/lantern, waterfall, village, and starry sky
+      const lookMix = 0.5 + 0.5 * Math.sin(tourT * 0.85);
+      camTarget = [
+        mix(horseState.x, 12.0, lookMix * 0.55),
+        mix(horseState.y + 2.2, 22.0, lookMix * 0.45),
+        mix(horseState.z, -48.0, lookMix * 0.55)
+      ];
+    } else {
+      const orbitYaw = horseState.yaw + Math.PI + state.camYaw;
+      const horizontalDist = Math.cos(state.camPitch) * state.camDist;
+      const verticalOffset = Math.sin(state.camPitch) * state.camDist + 1.8;
+      camTarget = [horseState.x, horseState.y + 1.65, horseState.z];
+      camPos = [
+        horseState.x + Math.sin(orbitYaw) * horizontalDist,
+        Math.max(getTerrainHeight(horseState.x + Math.sin(orbitYaw) * horizontalDist, horseState.z + Math.cos(orbitYaw) * horizontalDist) + 1.1, horseState.y + verticalOffset),
+        horseState.z + Math.cos(orbitYaw) * horizontalDist
+      ];
+    }
+
+    // Update dynamic grass ring, windmill sails, horse, rider & lantern strokes
+    dynamicUpdater.update(elapsed, camPos, horseState);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynamicVBO);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dynamicUpdater.sc.f32.subarray(0, dynamicUpdater.sc.count * FLOATS_PER_STROKE));
+
+    // View-Projection Matrix
+    const aspect = canvas.width / canvas.height;
+    const proj = mat4Perspective(52 * Math.PI / 180, aspect, 0.35, 650.0);
+    const view = mat4LookAt(camPos, camTarget, [0, 1, 0]);
+    const viewProj = mat4Multiply(proj, view);
+
+    // Clear frame
+    gl.clearColor(0.025, 0.05, 0.13, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.CULL_FACE);
+
+    // PASS 1: Solid Mountain Silhouettes beneath the 3 mountain layers
+    gl.useProgram(silProg);
+    gl.uniformMatrix4fv(uSilViewProj, false, viewProj);
+    for (const sil of silhouettes) {
+      gl.uniform3fv(uSilColor, sil.color);
+      gl.bindVertexArray(sil.vao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, sil.count);
+    }
+
+    // PASS 2: Pure Instanced Oil-Paint Brush Strokes
+    gl.useProgram(strokeProg);
+    gl.uniformMatrix4fv(uViewProj, false, viewProj);
+    gl.uniform3fv(uCamPos, camPos);
+    gl.uniform2f(uViewport, canvas.width, canvas.height);
+    gl.uniform1f(uTime, elapsed);
+
+    const moonLen = Math.hypot(145, 158, -275);
+    gl.uniform3f(uMoonDir, 145 / moonLen, 158 / moonLen, -275 / moonLen);
+    gl.uniform3fv(uLanternPos, horseState.lanternPos);
+    gl.uniform3f(uCottagePos, 24.0, getTerrainHeight(24.0, -18.0) + 2.2, -16.0);
+    gl.uniform3f(uVillagePos, 64.0, getTerrainHeight(64.0, -48.0) + 3.0, -48.0);
+
+    // Draw Static World Strokes
+    gl.uniform1f(uDensityBudget, DENSITY_PRESETS[currentPresetIdx].budget);
+    gl.bindVertexArray(staticVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, staticCollector.count);
+
+    // Draw Dynamic Strokes (Grass, Windmill Sails, Horse, Rider & Lantern) at full density
+    gl.uniform1f(uDensityBudget, 1.0);
+    gl.bindVertexArray(dynamicVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dynamicUpdater.sc.count);
+
+    gl.bindVertexArray(null);
+    requestAnimationFrame(renderFrame);
+  }
+
+  requestAnimationFrame(renderFrame);
+}
+
+window.addEventListener('load', () => {
+  setTimeout(bootstrap, 40);
+});
+</script>
+</body>
+</html>
